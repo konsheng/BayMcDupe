@@ -19,6 +19,17 @@ class DupeSettingsTest {
     Path folder;
 
     @Test
+    void usesDefaultCooldownAndPreservesExistingSettings() throws IOException {
+        var defaults = read("");
+        assertEquals(600, DupeSettings.load(defaults).cooldownSeconds());
+        assertFalse(defaults.contains("short-cooldown-seconds"));
+
+        var existing = read("cooldown-seconds: 45\nshort-cooldown-seconds: 20\n");
+        assertEquals(45, DupeSettings.load(existing).cooldownSeconds());
+        assertEquals(0, DupeSettings.load(read("cooldown-seconds: 0\n")).cooldownSeconds());
+    }
+
+    @Test
     void readsIndependentVolumeAndPitchEvenWhenPlaybackIsDisabled() throws IOException {
         var config = read("""
                 sounds:
@@ -70,12 +81,11 @@ class DupeSettingsTest {
         assertSound(settings.failureSound(), "custom:rejected", defaults.failureSound().volume(), 0.5f);
     }
 
-    private YamlConfiguration read(String sounds) throws IOException {
+    private YamlConfiguration read(String options) throws IOException {
         Files.writeString(folder.resolve("config.yml"), """
                 max-copies-per-command: 4
-                cooldown-seconds: 30
                 blacklist: []
-                """ + sounds);
+                """ + options);
         return BayMcDupe.readYaml(folder.toFile(), "config.yml").config();
     }
 

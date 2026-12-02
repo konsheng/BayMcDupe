@@ -24,8 +24,15 @@ BayMcDupe 是适用于 Paper 和 Folia 26.1.2 的物品复制插件。玩家可�
 | 权限 | 默认授权 | 作用 |
 | --- | --- | --- |
 | `baymcdupe.dupe` | 所有玩家 | 使用复制命令 |
+| `baymcdupe.cooldown.<秒数>` | 默认关闭 | 设置复制后的冷却，例如 `baymcdupe.cooldown.45` 表示 45 秒 |
 | `baymcdupe.bypass.cooldown` | 默认关闭 | 绕过冷却限制 |
 | `baymcdupe.reload` | OP | 重载插件配置和语言文件 |
+
+玩家直接获得或通过组继承多个时长权限时，取其中最短的秒数。例如同时拥有 `baymcdupe.cooldown.45` 和 `baymcdupe.cooldown.20` 时，冷却为 20 秒。没有时长权限的玩家使用 `config.yml` 中的 `cooldown-seconds`，默认 600 秒。免冷却权限优先。配置值为 0 时对所有玩家关闭冷却。
+
+两个复制命令共享冷却，每次成功复制时确定本轮到期时间。`baymcdupe.cooldown.0` 表示此次复制后即可再次使用。要立即跳过已开始的冷却，请授予 `baymcdupe.bypass.cooldown`。
+
+原先使用 `baymcdupe.cooldown.short` 的玩家或权限组，升级后请改授具体秒数，例如 `baymcdupe.cooldown.20`。已有服务器保留原有的普通冷却配置，要调整为 10 分钟，请设置 `cooldown-seconds: 600` 后执行 `/baymcdupe reload`。
 
 ## 从源码构建
 

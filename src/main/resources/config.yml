@@ -1,7 +1,8 @@
 # 每次最多复制的数量
 max-copies-per-command: 8
-# 复制冷却, 设为 0 可关闭冷却, 单位秒
-cooldown-seconds: 30
+# 普通复制冷却, 单位秒, 设为 0 对所有玩家关闭冷却
+# 可按玩家或权限组授予秒数权限, baymcdupe.cooldown.<秒数>
+cooldown-seconds: 600
 
 # Java 26.1.2 原版生存无法获得的物品 ID
 # 同时检查主手物品和容器内容, 使用 [] 表示空黑名单

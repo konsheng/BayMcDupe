@@ -7,11 +7,19 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -20,11 +28,16 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -317,6 +330,68 @@ class DupeReloadTest {
         assertLastReply("Current max 1");
     }
 
+    @ParameterizedTest
+    @MethodSource("cooldownPermissions")
+    void successfulCopySetsOneDeadlineForBothCommands(int ordinary, Map<String, Boolean> suffixes, int expectedSeconds) {
+        var permissions = new HashMap<>(Map.of("baymcdupe.dupe", true, "other.cooldown.1", true));
+        suffixes.forEach((suffix, granted) -> permissions.put("baymcdupe.cooldown." + suffix, granted));
+        var nextUse = new AtomicLong();
+        var player = sender(Player.class, permissions, nextUse);
+        var command = cooldownCommand(ordinary);
+
+        long beforeCopy = System.currentTimeMillis();
+        command.onCommand(player, DUPE, "dupe", new String[0]);
+        assertLastReply("copied");
+        long deadline = nextUse.get();
+        long duration = expectedSeconds * 1000L;
+        assertTrue(deadline >= beforeCopy + duration && deadline <= System.currentTimeMillis() + duration);
+
+        permissions.put("baymcdupe.cooldown.0", true);
+        long beforeRetry = System.currentTimeMillis();
+        command.onCommand(player, ROOT, "baymcdupe", new String[]{"dupe"});
+        long remaining = Long.parseLong(PlainTextComponentSerializer.plainText().serialize(replies.getLast()));
+        assertTrue(remaining >= Math.ceilDiv(deadline - System.currentTimeMillis(), 1000L));
+        assertTrue(remaining <= Math.ceilDiv(deadline - beforeRetry, 1000L));
+        assertEquals(deadline, nextUse.get());
+    }
+
+    private static Stream<Arguments> cooldownPermissions() {
+        return Stream.of(
+                Arguments.of(600, Map.of(), 600),
+                Arguments.of(600, Map.of("90", true, "20", true, "5", false), 20),
+                Arguments.of(600, Map.of("1200", true), 1200),
+                Arguments.of(600, Map.of("2147483647", true), Integer.MAX_VALUE),
+                Arguments.of(45, Map.of("10", false, "short", true, "*", true, "-1", true,
+                        "+3", true, "1.5", true, "2147483648", true, "", true), 45));
+    }
+
+    @Test
+    void zeroSecondPermissionAllowsImmediateRepeat() {
+        var nextUse = new AtomicLong();
+        var permissions = Map.of("baymcdupe.dupe", true, "baymcdupe.cooldown.0", true, "baymcdupe.cooldown.20", true);
+        var player = sender(Player.class, permissions, nextUse);
+        var command = cooldownCommand(600);
+        command.onCommand(player, ROOT, "baymcdupe", new String[]{"dupe"});
+        command.onCommand(player, DUPE, "dupe", new String[0]);
+        assertEquals(List.of(Component.text("copied"), Component.text("copied")),
+                replies.stream().map(Component::compact).toList());
+        assertEquals(0L, nextUse.get());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"600, true", "0, false"})
+    void bypassOrDisabledCooldownIgnoresAnExistingDeadline(int ordinary, boolean bypass) {
+        var permissions = Map.of("baymcdupe.dupe", true, "baymcdupe.cooldown.20", true,
+                "baymcdupe.bypass.cooldown", bypass);
+        long stored = System.currentTimeMillis() + 86_400_000L;
+        var nextUse = new AtomicLong(stored);
+        var player = sender(Player.class, permissions, nextUse);
+
+        cooldownCommand(ordinary).onCommand(player, ROOT, "baymcdupe", new String[]{"dupe"});
+        assertLastReply("copied");
+        assertEquals(stored, nextUse.get());
+    }
+
     @Test
     void oldUsePermissionAloneDoesNotGrantCopies() {
         var command = command(() -> config("Current", 8));
@@ -376,11 +451,34 @@ class DupeReloadTest {
         return new DupeCommand.Config(settings, new DupeMessages(yaml));
     }
 
+    private static DupeCommand cooldownCommand(int ordinary) {
+        var settings = new DupeSettings(1, ordinary, Set.of(), false, null, null);
+        var yaml = new YamlConfiguration();
+        yaml.set("success", "copied");
+        yaml.set("cooldown", "<seconds>");
+        var config = new DupeCommand.Config(settings, new DupeMessages(yaml),
+                item -> new BlacklistScanner.ScanResult(null, null, false));
+        return command(() -> config);
+    }
+
     private CommandSender sender(Class<? extends CommandSender> type, Set<String> permissions) {
+        var values = new HashMap<String, Boolean>();
+        permissions.forEach(permission -> values.put(permission, true));
+        return sender(type, values, new AtomicLong(System.currentTimeMillis() + 60_000L));
+    }
+
+    private CommandSender sender(Class<? extends CommandSender> type, Map<String, Boolean> permissions, AtomicLong nextUse) {
         return (CommandSender) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "hasPermission" -> permissions.contains(args[0]);
-                    case "getPersistentDataContainer" -> activeCooldown();
+                    case "hasPermission" -> permissions.getOrDefault(args[0], false);
+                    case "getEffectivePermissions" -> {
+                        var effective = new HashSet<PermissionAttachmentInfo>();
+                        permissions.forEach((node, granted) ->
+                                effective.add(new PermissionAttachmentInfo((CommandSender) proxy, node, null, granted)));
+                        yield effective;
+                    }
+                    case "getPersistentDataContainer" -> cooldownData(nextUse);
+                    case "getInventory" -> copyInventory();
                     case "sendMessage" -> {
                         replies.add((Component) args[0]);
                         yield null;
@@ -389,12 +487,40 @@ class DupeReloadTest {
                 });
     }
 
-    private static PersistentDataContainer activeCooldown() {
+    private static PersistentDataContainer cooldownData(AtomicLong nextUse) {
         return (PersistentDataContainer) Proxy.newProxyInstance(PersistentDataContainer.class.getClassLoader(),
                 new Class<?>[]{PersistentDataContainer.class}, (proxy, method, args) -> {
-                    if (!method.getName().equals("getOrDefault")) throw new AssertionError(method);
                     assertEquals(NEXT_USE, args[0]);
-                    return System.currentTimeMillis() + 60_000L;
+                    assertEquals(PersistentDataType.LONG, args[1]);
+                    return switch (method.getName()) {
+                        case "getOrDefault" -> nextUse.get();
+                        case "set" -> {
+                            nextUse.set((long) args[2]);
+                            yield null;
+                        }
+                        default -> throw new AssertionError(method);
+                    };
+                });
+    }
+
+    private static PlayerInventory copyInventory() {
+        var held = new ItemStack() {
+            @Override public boolean isEmpty() { return false; }
+            @Override public int getAmount() { return 1; }
+            @Override public int getMaxStackSize() { return 1; }
+            @Override public Component effectiveName() { return Component.text("item"); }
+            @Override public ItemStack clone() { return this; }
+            @Override public ItemStack asQuantity(int amount) { assertEquals(1, amount); return this; }
+        };
+        ItemStack[] slots = new ItemStack[9];
+        slots[0] = held;
+        return (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
+                new Class<?>[]{PlayerInventory.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getItemInMainHand" -> slots[0];
+                    case "getItem" -> slots[(int) args[0]];
+                    case "setItem" -> slots[(int) args[0]] = (ItemStack) args[1];
+                    case "getMaxStackSize" -> 64;
+                    default -> throw new AssertionError(method);
                 });
     }
 

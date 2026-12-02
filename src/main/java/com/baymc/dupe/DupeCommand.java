@@ -18,10 +18,13 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 final class DupeCommand implements TabExecutor {
     private static final String DUPE_PERMISSION = "baymcdupe.dupe";
     private static final String RELOAD_PERMISSION = "baymcdupe.reload";
+    private static final Pattern COOLDOWN_PERMISSION = Pattern.compile("baymcdupe\\.cooldown\\.([0-9]+)");
+    private static final String BYPASS_COOLDOWN_PERMISSION = "baymcdupe.bypass.cooldown";
     private final NamespacedKey nextUseKey;
     private final Supplier<Config> loader;
     private final Consumer<String> audit;
@@ -78,7 +81,7 @@ final class DupeCommand implements TabExecutor {
             return config.reject(player, "invalid-copies", number("max", settings.maxCopies()));
         }
 
-        boolean applyCooldown = settings.cooldownSeconds() > 0 && !player.hasPermission("baymcdupe.bypass.cooldown");
+        boolean applyCooldown = settings.cooldownSeconds() > 0 && !player.hasPermission(BYPASS_COOLDOWN_PERMISSION);
         var data = player.getPersistentDataContainer();
         if (applyCooldown) {
             long expiresAt = data.getOrDefault(nextUseKey, PersistentDataType.LONG, 0L);
@@ -104,10 +107,11 @@ final class DupeCommand implements TabExecutor {
             return config.reject(player, "blacklisted", Placeholder.component("path", result.blockedPath()));
         }
 
+        int cooldownSeconds = applyCooldown ? cooldownSeconds(player, settings.cooldownSeconds()) : 0;
         long requested = (long) copies * snapshot.getAmount();
         long added = InventoryDelivery.give(inventory, snapshot, copies);
-        if (applyCooldown) {
-            long nextUse = System.currentTimeMillis() + settings.cooldownSeconds() * 1000L;
+        if (cooldownSeconds > 0) {
+            long nextUse = System.currentTimeMillis() + cooldownSeconds * 1000L;
             data.set(nextUseKey, PersistentDataType.LONG, nextUse);
         }
 
@@ -116,6 +120,25 @@ final class DupeCommand implements TabExecutor {
                 number("copies", copies), number("stack_size", snapshot.getAmount()),
                 Placeholder.component("item", snapshot.effectiveName()), number("added", added),
                 number("discarded", requested - added));
+    }
+
+    private static int cooldownSeconds(Player player, int defaultSeconds) {
+        int shortest = -1;
+        var matcher = COOLDOWN_PERMISSION.matcher("");
+        for (var permission : player.getEffectivePermissions()) {
+            if (!permission.getValue() || !matcher.reset(permission.getPermission()).matches()) {
+                continue;
+            }
+            try {
+                int seconds = Integer.parseInt(matcher.group(1));
+                if (shortest < 0 || seconds < shortest) {
+                    shortest = seconds;
+                }
+            } catch (NumberFormatException ignored) {
+                // 忽略超出整数范围的秒数
+            }
+        }
+        return shortest < 0 ? defaultSeconds : shortest;
     }
 
     private synchronized boolean reload(CommandSender sender, String[] args) {
