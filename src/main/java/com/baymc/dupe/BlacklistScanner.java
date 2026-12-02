@@ -3,11 +3,12 @@ package com.baymc.dupe;
 import io.papermc.paper.block.TileStateInventoryHolder;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.BlockType;
 import org.bukkit.block.BrushableBlock;
 import org.bukkit.block.Campfire;
+import org.bukkit.block.data.Brushable;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.loot.Lootable;
@@ -83,10 +84,10 @@ final class BlacklistScanner {
         if (container != null) {
             groups.add(container.contents());
         }
-        Material type = item.getType();
+        BlockType block = item.getType().asBlockType();
         // 考古方块的隐藏物品与通用容器组件分别存储
-        boolean needsSnapshot = container == null || type == Material.SUSPICIOUS_SAND || type == Material.SUSPICIOUS_GRAVEL;
-        if (needsSnapshot && type.isBlock() && item.hasItemMeta()
+        if (block != null && item.hasItemMeta()
+                && (container == null || Brushable.class.isAssignableFrom(block.getBlockDataClass()))
                 && item.getItemMeta() instanceof BlockStateMeta meta && meta.hasBlockState()) {
             groups.add(snapshotContents(meta.getBlockState()));
         }

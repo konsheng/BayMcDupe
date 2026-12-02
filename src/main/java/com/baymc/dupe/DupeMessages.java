@@ -5,47 +5,53 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.ParsingException;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.StringJoiner;
 
 final class DupeMessages {
-    private final Map<String, String> templates = new HashMap<>();
+    private final YamlConfiguration language;
     private final MiniMessage miniMessage;
 
     DupeMessages(YamlConfiguration yaml) {
-        Component prefix = parse(MiniMessage.miniMessage(), "prefix", readTemplate(yaml, "prefix"));
+        language = yaml;
+        Component prefix = renderText(MiniMessage.miniMessage(), text(yaml.get("prefix")));
         miniMessage = MiniMessage.builder()
                 .tags(TagResolver.resolver(TagResolver.standard(), Placeholder.component("prefix", prefix)))
                 .build();
-        for (String key : yaml.getDefaults().getKeys(false)) {
-            if (key.equals("prefix")) {
-                continue;
+    }
+
+    private static String text(Object value) {
+        if (value instanceof ConfigurationSection section) {
+            value = section.getValues(false);
+        }
+        if (value instanceof Map<?, ?> fields) {
+            StringJoiner lines = new StringJoiner("\n");
+            fields.forEach((label, content) -> lines.add(label + ": " + text(content)));
+            return lines.toString();
+        }
+        if (value instanceof Iterable<?> entries) {
+            StringJoiner lines = new StringJoiner("\n");
+            for (Object entry : entries) {
+                lines.add(text(entry));
             }
-            String template = readTemplate(yaml, key);
-            parse(miniMessage, key, template);
-            templates.put(key, template);
+            return lines.toString();
         }
-    }
-
-    private static String readTemplate(YamlConfiguration yaml, String key) {
-        if (yaml.get(key) instanceof String template) {
-            return template;
-        }
-        throw new IllegalArgumentException("messages.yml 中的 " + key + " 必须是文本");
-    }
-
-    private static Component parse(MiniMessage parser, String key, String template) {
-        try {
-            return parser.deserialize(template);
-        } catch (ParsingException invalid) {
-            throw new IllegalArgumentException("messages.yml 中的 " + key + " 不是有效的 MiniMessage: "
-                    + invalid.getMessage(), invalid);
-        }
+        return Objects.toString(value, "");
     }
 
     Component render(String key, TagResolver... replacements) {
-        return miniMessage.deserialize(templates.get(key), replacements);
+        return renderText(miniMessage, text(language.get(key)), replacements);
+    }
+
+    private static Component renderText(MiniMessage parser, String template, TagResolver... replacements) {
+        try {
+            return parser.deserialize(template, replacements);
+        } catch (ParsingException invalid) {
+            return Component.text(template);
+        }
     }
 }

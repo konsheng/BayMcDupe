@@ -11,11 +11,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
 
 final class DupeCommand implements TabExecutor {
+    private static final String DUPE_PERMISSION = "baymcdupe.dupe";
     private static final String RELOAD_PERMISSION = "baymcdupe.reload";
     private final NamespacedKey nextUseKey;
     private final Supplier<Config> loader;
@@ -29,19 +32,35 @@ final class DupeCommand implements TabExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length > 0 && "reload".equalsIgnoreCase(args[0])) {
-            return reload(sender, args);
+        if ("dupe".equals(command.getName())) {
+            return copy(sender, args);
         }
+        if (args.length == 0) {
+            sender.sendMessage(active.messages().render("root-hint"));
+            return true;
+        }
+        if (args.length == 1 && "help".equalsIgnoreCase(args[0])) {
+            sender.sendMessage(active.messages().render("root-usage"));
+            return true;
+        }
+        return switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "dupe" -> copy(sender, Arrays.copyOfRange(args, 1, args.length));
+            case "reload" -> reload(sender, args);
+            default -> active.reject(sender, "root-hint");
+        };
+    }
+
+    private boolean copy(CommandSender sender, String[] args) {
         Config config = active;
         DupeSettings settings = config.settings();
         if (!(sender instanceof Player player)) {
             return config.reject(sender, "player-only");
         }
-        if (!player.hasPermission("baymcdupe.use")) {
+        if (!player.hasPermission(DUPE_PERMISSION)) {
             return config.reject(player, "no-permission");
         }
         if (args.length > 1) {
-            return config.reject(player, "usage");
+            return config.reject(player, "copy-usage");
         }
         int copies = 1;
         if (args.length == 1) {
@@ -114,11 +133,21 @@ final class DupeCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1 && "reload".startsWith(args[0].toLowerCase(Locale.ROOT))
-                && sender.hasPermission(RELOAD_PERMISSION)) {
-            return List.of("reload");
+        if ("dupe".equals(command.getName()) || args.length != 1) {
+            return List.of();
         }
-        return List.of();
+        String prefix = args[0].toLowerCase(Locale.ROOT);
+        List<String> suggestions = new ArrayList<>(3);
+        if ("help".startsWith(prefix)) {
+            suggestions.add("help");
+        }
+        if ("dupe".startsWith(prefix) && sender instanceof Player && sender.hasPermission(DUPE_PERMISSION)) {
+            suggestions.add("dupe");
+        }
+        if ("reload".startsWith(prefix) && sender.hasPermission(RELOAD_PERMISSION)) {
+            suggestions.add("reload");
+        }
+        return suggestions;
     }
 
     record Config(DupeSettings settings, DupeMessages messages, BlacklistScanner scanner) {

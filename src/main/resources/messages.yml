@@ -1,10 +1,19 @@
-prefix: '<gray>[<gold>BayMcDupe</gold>]</gray> '
+prefix: '<gradient:#FFB75E:#ED8F03>BayMcDupe</gradient> <#78909C>»</#78909C> '
 
-usage: '<prefix><yellow>用法: /baymcdupe [份数], 别名: /dupe, 省略份数时复制 1 份</yellow>'
+root-hint:
+  - '<gray>复制主手中的整组物品</gray>'
+  - '<gray>使用 <yellow>/baymcdupe help</yellow> 查看帮助</gray>'
+root-usage:
+  - '<prefix><gold>命令帮助</gold>'
+  - '<yellow>/baymcdupe help</yellow> <gray>- 查看帮助</gray>'
+  - '<yellow>/dupe [数量]</yellow> <gray>- 复制手持物品</gray>'
+  - '<yellow>/baymcdupe dupe [数量]</yellow> <gray>- 复制手持物品</gray>'
+  - '<yellow>/baymcdupe reload</yellow> <gray>- 重载配置和语言文件</gray>'
+copy-usage: '<prefix><yellow>用法: /dupe [数量] 或 /baymcdupe dupe [数量], 省略数量时复制 1 份</yellow>'
 player-only: '<prefix><red>只有玩家可以使用此命令</red>'
 no-permission: '<prefix><red>您没有使用此命令的权限</red>'
 empty-hand: '<prefix><yellow>请先在主手拿着要复制的物品</yellow>'
-invalid-copies: '<prefix><yellow>复制份数必须是 1 到 <max> 之间的整数</yellow>'
+invalid-copies: '<prefix><yellow>复制数量必须是 1 到 <max> 之间的整数</yellow>'
 cooldown: '<prefix><yellow>复制冷却中, 请在 <seconds> 秒后再试</yellow>'
 blacklisted: '<prefix><red>无法复制, 命中黑名单: <path></red>'
 container-check-failed: '<prefix><red>无法完整检查容器内容, 已取消复制</red>'

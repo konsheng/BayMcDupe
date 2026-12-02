@@ -8,15 +8,17 @@ author: konsheng
 website: https://github.com/konsheng/BayMcDupe
 commands:
   baymcdupe:
+    description: BayMcDupe 主命令
+    usage: /baymcdupe help
+  dupe:
     description: 复制玩家主手中的物品
-    aliases: [dupe]
-    usage: /baymcdupe [份数|reload]
+    usage: /dupe [数量]
 permissions:
-  baymcdupe.use:
-    description: 使用 /baymcdupe
+  baymcdupe.dupe:
+    description: 使用物品复制命令
     default: true
   baymcdupe.bypass.cooldown:
-    description: 绕过 /baymcdupe 的复制冷却
+    description: 绕过物品复制冷却
     default: false
   baymcdupe.reload:
     description: 重载插件配置和语言文件

@@ -16,8 +16,20 @@ record DupeSettings(int maxCopies, int cooldownSeconds, Set<NamespacedKey> black
     static DupeSettings load(ConfigurationSection config) {
         int maxCopies = readInteger(config, "max-copies-per-command", 1);
         int cooldown = readInteger(config, "cooldown-seconds", 0);
+        Set<NamespacedKey> blacklist = readBlacklist(config);
+        if (!config.isBoolean("sounds.enabled")) {
+            throw new IllegalArgumentException("sounds.enabled 必须为 true 或 false");
+        }
+        return new DupeSettings(maxCopies, cooldown, blacklist, config.getBoolean("sounds.enabled"),
+                readSound(config, "sounds.success"), readSound(config, "sounds.failure"));
+    }
+
+    private static Set<NamespacedKey> readBlacklist(ConfigurationSection config) {
         if (!(config.get("blacklist") instanceof List<?> entries)) {
             throw new IllegalArgumentException("blacklist 必须是物品 ID 列表");
+        }
+        if (entries.isEmpty()) {
+            return Set.of();
         }
         var items = RegistryAccess.registryAccess().getRegistry(RegistryKey.ITEM);
         Set<NamespacedKey> blacklist = new HashSet<>();
@@ -28,13 +40,7 @@ record DupeSettings(int maxCopies, int cooldownSeconds, Set<NamespacedKey> black
             }
             blacklist.add(key);
         }
-        if (!config.isBoolean("sounds.enabled")) {
-            throw new IllegalArgumentException("sounds.enabled 必须为 true 或 false");
-        }
-        float volume = readSoundNumber(config, "sounds.volume");
-        float pitch = readSoundNumber(config, "sounds.pitch");
-        return new DupeSettings(maxCopies, cooldown, Set.copyOf(blacklist), config.getBoolean("sounds.enabled"),
-                readSound(config, "sounds.success", volume, pitch), readSound(config, "sounds.failure", volume, pitch));
+        return Set.copyOf(blacklist);
     }
 
     private static int readInteger(ConfigurationSection config, String path, int minimum) {
@@ -54,10 +60,12 @@ record DupeSettings(int maxCopies, int cooldownSeconds, Set<NamespacedKey> black
         throw new IllegalArgumentException(path + " 必须是有限的非负数");
     }
 
-    private static Sound readSound(ConfigurationSection config, String path, float volume, float pitch) {
-        if (!(config.get(path) instanceof String id) || id.isBlank() || !Key.parseable(id)) {
-            throw new IllegalArgumentException(path + " 包含无效音效 ID: " + config.get(path));
+    private static Sound readSound(ConfigurationSection config, String path) {
+        String idPath = path + ".id";
+        if (!(config.get(idPath) instanceof String id) || id.isBlank() || !Key.parseable(id)) {
+            throw new IllegalArgumentException(idPath + " 包含无效音效 ID: " + config.get(idPath));
         }
-        return Sound.sound(Key.key(id), Sound.Source.PLAYER, volume, pitch);
+        return Sound.sound(Key.key(id), Sound.Source.PLAYER,
+                readSoundNumber(config, path + ".volume"), readSoundNumber(config, path + ".pitch"));
     }
 }

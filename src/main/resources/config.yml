@@ -1,6 +1,6 @@
 # 每次最多复制的数量
 max-copies-per-command: 8
-# 复制冷却, 设为 0 可关闭冷却
+# 复制冷却, 设为 0 可关闭冷却, 单位秒
 cooldown-seconds: 30
 
 # Java 26.1.2 原版生存无法获得的物品 ID
@@ -136,10 +136,14 @@ blacklist:
   - minecraft:zombie_villager_spawn_egg # 僵尸村民刷怪蛋
   - minecraft:zombified_piglin_spawn_egg # 僵尸猪灵刷怪蛋
 
-# 复制音效
+# 成功和失败音效
 sounds:
   enabled: true
-  success: "minecraft:entity.item.pickup"
-  failure: "minecraft:block.note_block.bass"
-  volume: 1.0
-  pitch: 1.0
+  success:
+    id: "minecraft:entity.item.pickup"
+    volume: 1.0
+    pitch: 1.0
+  failure:
+    id: "minecraft:block.note_block.bass"
+    volume: 1.0
+    pitch: 1.0
