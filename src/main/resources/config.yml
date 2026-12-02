@@ -1,0 +1,145 @@
+# 每次最多复制的数量
+max-copies-per-command: 8
+# 复制冷却, 设为 0 可关闭冷却
+cooldown-seconds: 30
+
+# Java 26.1.2 原版生存无法获得的物品 ID
+# 同时检查主手物品和容器内容, 使用 [] 表示空黑名单
+blacklist:
+  # 管理员和测试物品
+  - minecraft:barrier # 屏障
+  - minecraft:light # 光源方块
+  - minecraft:structure_void # 结构空位
+  - minecraft:structure_block # 结构方块
+  - minecraft:jigsaw # 拼图方块
+  - minecraft:test_block # 测试方块
+  - minecraft:test_instance_block # 测试实例方块
+  - minecraft:command_block # 命令方块
+  - minecraft:chain_command_block # 连锁型命令方块
+  - minecraft:repeating_command_block # 循环型命令方块
+  - minecraft:command_block_minecart # 命令方块矿车
+  - minecraft:debug_stick # 调试棒
+  - minecraft:knowledge_book # 知识之书
+
+  # 自然生成或可形成, 但无法正常取得物品形态
+  - minecraft:bedrock # 基岩
+  - minecraft:reinforced_deepslate # 强化深板岩
+  - minecraft:end_portal_frame # 末地传送门框架
+  - minecraft:budding_amethyst # 紫水晶母岩
+  - minecraft:dirt_path # 土径
+  - minecraft:farmland # 耕地
+  - minecraft:frogspawn # 青蛙卵
+  - minecraft:chorus_plant # 紫颂植株
+  - minecraft:spawner # 刷怪笼
+  - minecraft:trial_spawner # 试炼刷怪笼
+  - minecraft:vault # 宝库
+
+  # 虫蚀方块
+  - minecraft:infested_stone # 虫蚀石头
+  - minecraft:infested_cobblestone # 虫蚀圆石
+  - minecraft:infested_stone_bricks # 虫蚀石砖
+  - minecraft:infested_mossy_stone_bricks # 虫蚀苔石砖
+  - minecraft:infested_cracked_stone_bricks # 虫蚀裂纹石砖
+  - minecraft:infested_chiseled_stone_bricks # 虫蚀雕纹石砖
+  - minecraft:infested_deepslate # 虫蚀深板岩
+
+  # 其他生存不可获取的物品
+  - minecraft:petrified_oak_slab # 石化橡木台阶
+  - minecraft:player_head # 玩家的头
+
+  # 所有生物刷怪蛋
+  - minecraft:allay_spawn_egg # 悦灵刷怪蛋
+  - minecraft:armadillo_spawn_egg # 犰狳刷怪蛋
+  - minecraft:axolotl_spawn_egg # 美西螈刷怪蛋
+  - minecraft:bat_spawn_egg # 蝙蝠刷怪蛋
+  - minecraft:bee_spawn_egg # 蜜蜂刷怪蛋
+  - minecraft:blaze_spawn_egg # 烈焰人刷怪蛋
+  - minecraft:bogged_spawn_egg # 沼骸刷怪蛋
+  - minecraft:breeze_spawn_egg # 旋风人刷怪蛋
+  - minecraft:camel_husk_spawn_egg # 骆驼尸壳刷怪蛋
+  - minecraft:camel_spawn_egg # 骆驼刷怪蛋
+  - minecraft:cat_spawn_egg # 猫刷怪蛋
+  - minecraft:cave_spider_spawn_egg # 洞穴蜘蛛刷怪蛋
+  - minecraft:chicken_spawn_egg # 鸡刷怪蛋
+  - minecraft:cod_spawn_egg # 鳕鱼刷怪蛋
+  - minecraft:copper_golem_spawn_egg # 铜傀儡刷怪蛋
+  - minecraft:cow_spawn_egg # 牛刷怪蛋
+  - minecraft:creaking_spawn_egg # 嘎枝刷怪蛋
+  - minecraft:creeper_spawn_egg # 苦力怕刷怪蛋
+  - minecraft:dolphin_spawn_egg # 海豚刷怪蛋
+  - minecraft:donkey_spawn_egg # 驴刷怪蛋
+  - minecraft:drowned_spawn_egg # 溺尸刷怪蛋
+  - minecraft:elder_guardian_spawn_egg # 远古守卫者刷怪蛋
+  - minecraft:ender_dragon_spawn_egg # 末影龙刷怪蛋
+  - minecraft:enderman_spawn_egg # 末影人刷怪蛋
+  - minecraft:endermite_spawn_egg # 末影螨刷怪蛋
+  - minecraft:evoker_spawn_egg # 唤魔者刷怪蛋
+  - minecraft:fox_spawn_egg # 狐狸刷怪蛋
+  - minecraft:frog_spawn_egg # 青蛙刷怪蛋
+  - minecraft:ghast_spawn_egg # 恶魂刷怪蛋
+  - minecraft:glow_squid_spawn_egg # 发光鱿鱼刷怪蛋
+  - minecraft:goat_spawn_egg # 山羊刷怪蛋
+  - minecraft:guardian_spawn_egg # 守卫者刷怪蛋
+  - minecraft:happy_ghast_spawn_egg # 快乐恶魂刷怪蛋
+  - minecraft:hoglin_spawn_egg # 疣猪兽刷怪蛋
+  - minecraft:horse_spawn_egg # 马刷怪蛋
+  - minecraft:husk_spawn_egg # 尸壳刷怪蛋
+  - minecraft:iron_golem_spawn_egg # 铁傀儡刷怪蛋
+  - minecraft:llama_spawn_egg # 羊驼刷怪蛋
+  - minecraft:magma_cube_spawn_egg # 岩浆怪刷怪蛋
+  - minecraft:mooshroom_spawn_egg # 哞菇刷怪蛋
+  - minecraft:mule_spawn_egg # 骡刷怪蛋
+  - minecraft:nautilus_spawn_egg # 鹦鹉螺刷怪蛋
+  - minecraft:ocelot_spawn_egg # 豹猫刷怪蛋
+  - minecraft:panda_spawn_egg # 熊猫刷怪蛋
+  - minecraft:parched_spawn_egg # 焦骸刷怪蛋
+  - minecraft:parrot_spawn_egg # 鹦鹉刷怪蛋
+  - minecraft:phantom_spawn_egg # 幻翼刷怪蛋
+  - minecraft:pig_spawn_egg # 猪刷怪蛋
+  - minecraft:piglin_brute_spawn_egg # 猪灵蛮兵刷怪蛋
+  - minecraft:piglin_spawn_egg # 猪灵刷怪蛋
+  - minecraft:pillager_spawn_egg # 掠夺者刷怪蛋
+  - minecraft:polar_bear_spawn_egg # 北极熊刷怪蛋
+  - minecraft:pufferfish_spawn_egg # 河豚刷怪蛋
+  - minecraft:rabbit_spawn_egg # 兔子刷怪蛋
+  - minecraft:ravager_spawn_egg # 劫掠兽刷怪蛋
+  - minecraft:salmon_spawn_egg # 鲑鱼刷怪蛋
+  - minecraft:sheep_spawn_egg # 绵羊刷怪蛋
+  - minecraft:shulker_spawn_egg # 潜影贝刷怪蛋
+  - minecraft:silverfish_spawn_egg # 蠹虫刷怪蛋
+  - minecraft:skeleton_horse_spawn_egg # 骷髅马刷怪蛋
+  - minecraft:skeleton_spawn_egg # 骷髅刷怪蛋
+  - minecraft:slime_spawn_egg # 史莱姆刷怪蛋
+  - minecraft:sniffer_spawn_egg # 嗅探兽刷怪蛋
+  - minecraft:snow_golem_spawn_egg # 雪傀儡刷怪蛋
+  - minecraft:spider_spawn_egg # 蜘蛛刷怪蛋
+  - minecraft:squid_spawn_egg # 鱿鱼刷怪蛋
+  - minecraft:stray_spawn_egg # 流浪者刷怪蛋
+  - minecraft:strider_spawn_egg # 炽足兽刷怪蛋
+  - minecraft:tadpole_spawn_egg # 蝌蚪刷怪蛋
+  - minecraft:trader_llama_spawn_egg # 行商羊驼刷怪蛋
+  - minecraft:tropical_fish_spawn_egg # 热带鱼刷怪蛋
+  - minecraft:turtle_spawn_egg # 海龟刷怪蛋
+  - minecraft:vex_spawn_egg # 恼鬼刷怪蛋
+  - minecraft:villager_spawn_egg # 村民刷怪蛋
+  - minecraft:vindicator_spawn_egg # 卫道士刷怪蛋
+  - minecraft:wandering_trader_spawn_egg # 流浪商人刷怪蛋
+  - minecraft:warden_spawn_egg # 监守者刷怪蛋
+  - minecraft:witch_spawn_egg # 女巫刷怪蛋
+  - minecraft:wither_skeleton_spawn_egg # 凋灵骷髅刷怪蛋
+  - minecraft:wither_spawn_egg # 凋灵刷怪蛋
+  - minecraft:wolf_spawn_egg # 狼刷怪蛋
+  - minecraft:zoglin_spawn_egg # 僵尸疣猪兽刷怪蛋
+  - minecraft:zombie_horse_spawn_egg # 僵尸马刷怪蛋
+  - minecraft:zombie_nautilus_spawn_egg # 僵尸鹦鹉螺刷怪蛋
+  - minecraft:zombie_spawn_egg # 僵尸刷怪蛋
+  - minecraft:zombie_villager_spawn_egg # 僵尸村民刷怪蛋
+  - minecraft:zombified_piglin_spawn_egg # 僵尸猪灵刷怪蛋
+
+# 复制音效
+sounds:
+  enabled: true
+  success: "minecraft:entity.item.pickup"
+  failure: "minecraft:block.note_block.bass"
+  volume: 1.0
+  pitch: 1.0
