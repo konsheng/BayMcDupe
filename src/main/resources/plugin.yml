@@ -3,10 +3,12 @@ version: '${version}'
 main: com.baymc.dupe.BayMcDupe
 api-version: '26.1.2'
 folia-supported: true
-description: 复制玩家主手中的整组物品
+description: BayMcDupe 是一款适用于无规则服务器的物品复制插件
+author: konsheng
+website: https://github.com/konsheng/BayMcDupe
 commands:
   baymcdupe:
-    description: 复制主手中的整组物品
+    description: 复制玩家主手中的物品
     aliases: [dupe]
     usage: /baymcdupe [份数]
 permissions:
