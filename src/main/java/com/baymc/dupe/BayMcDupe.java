@@ -19,12 +19,14 @@ public final class BayMcDupe extends JavaPlugin {
     @Override
     public void onEnable() {
         try {
-            DupeSettings settings = DupeSettings.load(loadYaml("config.yml"));
-            DupeMessages messages = new DupeMessages(loadYaml("messages.yml"));
-            DupeCommand executor = new DupeCommand(settings, messages, new NamespacedKey(this, "next-use"));
+            saveDefaultConfig();
+            if (!new File(getDataFolder(), "messages.yml").exists()) {
+                saveResource("messages.yml", false);
+            }
+            DupeCommand executor = new DupeCommand(new NamespacedKey(this, "next-use"), this::loadCommandConfig);
             Objects.requireNonNull(getCommand("baymcdupe")).setExecutor(executor);
             metrics = new Metrics(this, BSTATS_PLUGIN_ID);
-        } catch (IOException | InvalidConfigurationException | IllegalArgumentException error) {
+        } catch (IllegalArgumentException error) {
             getLogger().severe("无法加载 BayMcDupe, 复制功能已停用: " + error.getMessage());
             getServer().getPluginManager().disablePlugin(this);
         }
@@ -38,18 +40,28 @@ public final class BayMcDupe extends JavaPlugin {
         }
     }
 
-    private YamlConfiguration loadYaml(String name) throws IOException, InvalidConfigurationException {
-        File file = new File(getDataFolder(), name);
-        if (!file.exists()) {
-            saveResource(name, false);
+    private DupeCommand.Config loadCommandConfig() {
+        var config = loadYaml(getDataFolder(), "config.yml");
+        DupeSettings settings;
+        try {
+            settings = DupeSettings.load(config);
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException("config.yml: " + invalid.getMessage(), invalid);
         }
-        var yaml = new YamlConfiguration();
-        try (var reader = new InputStreamReader(Objects.requireNonNull(getResource(name)), StandardCharsets.UTF_8)) {
+        return new DupeCommand.Config(settings, new DupeMessages(loadYaml(getDataFolder(), "messages.yml")));
+    }
+
+    static YamlConfiguration loadYaml(File folder, String name) {
+        var resource = BayMcDupe.class.getResourceAsStream("/" + name);
+        try (var reader = new InputStreamReader(Objects.requireNonNull(resource), StandardCharsets.UTF_8)) {
             var defaults = new YamlConfiguration();
             defaults.load(reader);
+            var yaml = new YamlConfiguration();
             yaml.setDefaults(defaults);
+            yaml.load(new File(folder, name));
+            return yaml;
+        } catch (IOException | InvalidConfigurationException invalid) {
+            throw new IllegalArgumentException(name + ": " + invalid.getMessage(), invalid);
         }
-        yaml.load(file);
-        return yaml;
     }
 }

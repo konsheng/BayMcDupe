@@ -10,7 +10,7 @@ commands:
   baymcdupe:
     description: 复制玩家主手中的物品
     aliases: [dupe]
-    usage: /baymcdupe [份数]
+    usage: /baymcdupe [份数|reload]
 permissions:
   baymcdupe.use:
     description: 使用 /baymcdupe
@@ -18,3 +18,6 @@ permissions:
   baymcdupe.bypass.cooldown:
     description: 绕过 /baymcdupe 的复制冷却
     default: false
+  baymcdupe.reload:
+    description: 重载插件配置和语言文件
+    default: op
