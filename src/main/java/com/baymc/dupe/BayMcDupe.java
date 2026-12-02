@@ -1,5 +1,6 @@
 package com.baymc.dupe;
 
+import org.bstats.bukkit.Metrics;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -12,6 +13,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 public final class BayMcDupe extends JavaPlugin {
+    private static final int BSTATS_PLUGIN_ID = 35828;
+    private Metrics metrics;
+
     @Override
     public void onEnable() {
         try {
@@ -19,9 +23,18 @@ public final class BayMcDupe extends JavaPlugin {
             DupeMessages messages = new DupeMessages(loadYaml("messages.yml"));
             DupeCommand executor = new DupeCommand(settings, messages, new NamespacedKey(this, "next-use"));
             Objects.requireNonNull(getCommand("baymcdupe")).setExecutor(executor);
+            metrics = new Metrics(this, BSTATS_PLUGIN_ID);
         } catch (IOException | InvalidConfigurationException | IllegalArgumentException error) {
             getLogger().severe("无法加载 BayMcDupe, 复制功能已停用: " + error.getMessage());
             getServer().getPluginManager().disablePlugin(this);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        if (metrics != null) {
+            metrics.shutdown();
+            metrics = null;
         }
     }
 
