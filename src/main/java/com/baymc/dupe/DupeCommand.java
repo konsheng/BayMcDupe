@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 final class DupeCommand implements TabExecutor {
@@ -22,11 +24,13 @@ final class DupeCommand implements TabExecutor {
     private static final String RELOAD_PERMISSION = "baymcdupe.reload";
     private final NamespacedKey nextUseKey;
     private final Supplier<Config> loader;
+    private final Consumer<String> audit;
     private volatile Config active;
 
-    DupeCommand(NamespacedKey nextUseKey, Supplier<Config> loader) {
+    DupeCommand(NamespacedKey nextUseKey, Supplier<Config> loader, Consumer<String> audit) {
         this.nextUseKey = nextUseKey;
         this.loader = loader;
+        this.audit = audit;
         this.active = loader.get();
     }
 
@@ -90,11 +94,13 @@ final class DupeCommand implements TabExecutor {
             return config.reject(player, "empty-hand");
         }
         ItemStack snapshot = held.clone();
-        var result = config.scanner().scan(snapshot);
+        var result = config.scanner().apply(snapshot);
         if (result.unreadable()) {
             return config.reject(player, "container-check-failed");
         }
         if (result.blockedPath() != null) {
+            audit.accept("[黑名单审计] player=" + player.getName() + " uuid=" + player.getUniqueId()
+                    + " copies=" + copies + " path=" + result.blockedIdPath());
             return config.reject(player, "blacklisted", Placeholder.component("path", result.blockedPath()));
         }
 
@@ -150,9 +156,9 @@ final class DupeCommand implements TabExecutor {
         return suggestions;
     }
 
-    record Config(DupeSettings settings, DupeMessages messages, BlacklistScanner scanner) {
+    record Config(DupeSettings settings, DupeMessages messages, Function<ItemStack, BlacklistScanner.ScanResult> scanner) {
         Config(DupeSettings settings, DupeMessages messages) {
-            this(settings, messages, new BlacklistScanner(settings.blacklist()));
+            this(settings, messages, new BlacklistScanner(settings.blacklist())::scan);
         }
 
         private boolean reject(CommandSender sender, String message, TagResolver... replacements) {

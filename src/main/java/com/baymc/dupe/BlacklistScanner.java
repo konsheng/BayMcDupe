@@ -21,9 +21,9 @@ import java.util.Set;
 final class BlacklistScanner {
     private static final int MAX_DEPTH = 16;
     private static final int MAX_ENTRIES = 4096;
-    private static final ScanResult ALLOWED = new ScanResult(null, false);
-    private static final ScanResult UNREADABLE = new ScanResult(null, true);
-    private static final Component PATH_SEPARATOR = Component.text(" > ");
+    private static final ScanResult ALLOWED = new ScanResult(null, null, false);
+    private static final ScanResult UNREADABLE = new ScanResult(null, null, true);
+    private static final String PATH_SEPARATOR = " > ";
 
     private final Set<NamespacedKey> blocked;
 
@@ -39,7 +39,7 @@ final class BlacklistScanner {
         }
     }
 
-    record ScanResult(Component blockedPath, boolean unreadable) {}
+    record ScanResult(Component blockedPath, String blockedIdPath, boolean unreadable) {}
 
     private final class Inspection {
         private int entries;
@@ -54,8 +54,10 @@ final class BlacklistScanner {
             if (depth > MAX_DEPTH) {
                 return UNREADABLE;
             }
-            if (blocked.contains(item.getType().getKey())) {
-                return new ScanResult(Component.translatable(item.getType()), false);
+            var type = item.getType();
+            NamespacedKey id = type.getKey();
+            if (blocked.contains(id)) {
+                return new ScanResult(Component.translatable(type), id.toString(), false);
             }
             if (item.hasData(DataComponentTypes.CONTAINER_LOOT)) {
                 return UNREADABLE;
@@ -68,9 +70,9 @@ final class BlacklistScanner {
                         return result;
                     }
                     if (result.blockedPath() != null) {
-                        Component path = Component.empty().append(Component.translatable(item.getType()))
-                                .append(PATH_SEPARATOR).append(result.blockedPath());
-                        return new ScanResult(path, false);
+                        Component path = Component.empty().append(Component.translatable(type))
+                                .append(Component.text(PATH_SEPARATOR)).append(result.blockedPath());
+                        return new ScanResult(path, id + PATH_SEPARATOR + result.blockedIdPath(), false);
                     }
                 }
             }

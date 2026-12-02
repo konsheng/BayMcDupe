@@ -20,6 +20,7 @@ import java.util.Objects;
 public final class BayMcDupe extends JavaPlugin {
     private static final int BSTATS_PLUGIN_ID = 35828;
     private Metrics metrics;
+    private BlacklistAuditLog auditLog;
 
     @Override
     public void onEnable() {
@@ -28,8 +29,9 @@ public final class BayMcDupe extends JavaPlugin {
             if (!new File(getDataFolder(), "messages.yml").exists()) {
                 saveResource("messages.yml", false);
             }
+            auditLog = new BlacklistAuditLog(getDataFolder().toPath(), getLogger());
             DupeCommand executor = new DupeCommand(new NamespacedKey(this, "next-use"),
-                    () -> loadCommandConfig(getDataFolder()));
+                    () -> loadCommandConfig(getDataFolder()), auditLog::record);
             Objects.requireNonNull(getCommand("baymcdupe")).setExecutor(executor);
             Objects.requireNonNull(getCommand("dupe")).setExecutor(executor);
             metrics = new Metrics(this, BSTATS_PLUGIN_ID);
@@ -41,6 +43,10 @@ public final class BayMcDupe extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (auditLog != null) {
+            auditLog.close();
+            auditLog = null;
+        }
         if (metrics != null) {
             metrics.shutdown();
             metrics = null;

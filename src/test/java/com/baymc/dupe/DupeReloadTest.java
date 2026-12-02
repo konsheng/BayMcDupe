@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,7 +50,7 @@ class DupeReloadTest {
                 """);
         var yaml = BayMcDupe.readYaml(folder.toFile(), "messages.yml").config();
         var settings = new DupeSettings(8, 30, Set.of(), false, null, null);
-        var command = new DupeCommand(NEXT_USE, () -> new DupeCommand.Config(settings, new DupeMessages(yaml)));
+        var command = command(() -> new DupeCommand.Config(settings, new DupeMessages(yaml)));
         var viewer = sender(Player.class, Set.of());
         command.onCommand(viewer, ROOT, "baymcdupe", new String[0]);
         command.onCommand(viewer, ROOT, "baymcdupe", new String[]{"help"});
@@ -222,7 +224,7 @@ class DupeReloadTest {
     @Test
     void failedReloadKeepsSettingsAndLanguageAndCanBeRetried() {
         var attempts = new AtomicInteger();
-        var command = new DupeCommand(NEXT_USE, () -> switch (attempts.incrementAndGet()) {
+        var command = command(() -> switch (attempts.incrementAndGet()) {
             case 1 -> config("Old", 8);
             case 2 -> throw new IllegalArgumentException("bad <red>id</red>");
             case 3 -> config("New", 12);
@@ -246,7 +248,7 @@ class DupeReloadTest {
     @Test
     void deniesUnauthorizedReloadAndRejectsExtraArgumentsWithoutLoading() {
         var loads = new AtomicInteger();
-        var command = new DupeCommand(NEXT_USE, () -> {
+        var command = command(() -> {
             loads.incrementAndGet();
             return config("Old", 8);
         });
@@ -263,7 +265,7 @@ class DupeReloadTest {
     @Test
     void directDupeCannotReloadEvenWithBothPermissions() {
         var loads = new AtomicInteger();
-        var command = new DupeCommand(NEXT_USE, () -> {
+        var command = command(() -> {
             loads.incrementAndGet();
             return config("Current", 8);
         });
@@ -281,7 +283,7 @@ class DupeReloadTest {
 
     @Test
     void rootShowsAHintUnlessHelpIsRequestedExplicitly() {
-        var command = new DupeCommand(NEXT_USE, () -> config("Current", 8));
+        var command = command(() -> config("Current", 8));
         var player = sender(Player.class, Set.of());
         var console = sender(CommandSender.class, Set.of());
         for (CommandSender viewer : List.of(player, console)) {
@@ -299,7 +301,7 @@ class DupeReloadTest {
 
     @Test
     void bothCopyFormsShareTheLimitAndPlayerCooldown() {
-        var command = new DupeCommand(NEXT_USE, () -> config("Current", 1));
+        var command = command(() -> config("Current", 1));
         var player = sender(Player.class, Set.of("baymcdupe.dupe"));
         for (String[] args : List.of(new String[0], new String[]{"1"})) {
             command.onCommand(player, DUPE, "dupe", args);
@@ -317,7 +319,7 @@ class DupeReloadTest {
 
     @Test
     void oldUsePermissionAloneDoesNotGrantCopies() {
-        var command = new DupeCommand(NEXT_USE, () -> config("Current", 8));
+        var command = command(() -> config("Current", 8));
         var player = sender(Player.class, Set.of("baymcdupe.use"));
         command.onCommand(player, DUPE, "dupe", new String[0]);
         assertLastReply("Current denied");
@@ -327,7 +329,7 @@ class DupeReloadTest {
 
     @Test
     void onlyRootSuggestsSubcommandsWithTheSendersPermission() {
-        var command = new DupeCommand(NEXT_USE, () -> config("Current", 8));
+        var command = command(() -> config("Current", 8));
         var admin = sender(CommandSender.class, Set.of("baymcdupe.reload"));
         var user = sender(Player.class, Set.of("baymcdupe.dupe"));
         var viewer = sender(Player.class, Set.of());
@@ -342,6 +344,10 @@ class DupeReloadTest {
         assertEquals(List.of(), command.onTabComplete(admin, ROOT, "baymcdupe", new String[]{"reload", ""}));
         assertEquals(List.of(), command.onTabComplete(admin, DUPE, "baymcdupe:dupe", new String[]{""}));
         assertEquals(List.of(), command.onTabComplete(admin, DUPE, "dupe", new String[]{"re"}));
+    }
+
+    private static DupeCommand command(Supplier<DupeCommand.Config> loader) {
+        return new DupeCommand(NEXT_USE, loader, Logger.getAnonymousLogger()::info);
     }
 
     private static Command commandNamed(String name) {
