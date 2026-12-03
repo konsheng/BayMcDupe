@@ -39,7 +39,6 @@ class BlacklistAuditTest {
     void bothCopyCommandsAppendOnlyBlacklistRejectionsAcrossRestarts(@TempDir Path folder) throws IOException {
         var uuid = UUID.fromString("07f3717c-7132-4c9f-b691-f0eec447aec9");
         var replies = new ArrayList<Component>();
-        var player = player(uuid, replies);
         var entries = new ArrayList<String>();
         var logger = captureLogs(entries);
         Path logFile = folder.resolve("logs/blacklist-audit.log");
@@ -63,7 +62,7 @@ class BlacklistAuditTest {
         var beforeWrite = LocalDateTime.now().withNano(0);
         try (var audit = new BlacklistAuditLog(folder, logger)) {
             var executor = new DupeCommand(nextUse, () -> config, audit::record);
-            executor.onCommand(player, direct, "dupe", new String[0]);
+            executor.onCommand(player(uuid, replies, 64), direct, "dupe", new String[0]);
         }
         var afterWrite = LocalDateTime.now().withNano(0);
         var firstRun = Files.readAllLines(logFile);
@@ -74,17 +73,19 @@ class BlacklistAuditTest {
 
         try (var audit = new BlacklistAuditLog(folder, logger)) {
             var executor = new DupeCommand(nextUse, () -> config, audit::record);
+            var player = player(uuid, replies, 1);
             executor.onCommand(player, root, "baymcdupe", new String[]{"dupe", "3"});
             executor.onCommand(player, root, "baymcdupe", new String[]{"dupe", "99"});
             executor.onCommand(player, direct, "dupe", new String[0]);
         }
 
         String prefix = "[黑名单审计] player=Alex uuid=" + uuid;
-        assertEquals(List.of(prefix + " copies=1 path=minecraft:barrier",
-                prefix + " copies=3 path=minecraft:shulker_box > minecraft:barrier"), entries);
+        var expected = List.of(prefix + " copies=1 stack_size=64 path=minecraft:barrier",
+                prefix + " copies=3 stack_size=1 path=minecraft:shulker_box > minecraft:barrier");
+        assertEquals(expected, entries);
         var lines = Files.readAllLines(logFile);
         assertEquals(firstRun.getFirst(), lines.getFirst());
-        assertEquals(entries, lines.stream().map(BlacklistAuditTest::messageAfterTimestamp).toList());
+        assertEquals(expected, lines.stream().map(BlacklistAuditTest::messageAfterTimestamp).toList());
         assertEquals(List.of(barrier, nested, Component.text("invalid quantity"), Component.text("unreadable container")),
                 replies.stream().map(Component::compact).toList());
         assertTrue(scans.isEmpty());
@@ -142,9 +143,10 @@ class BlacklistAuditTest {
         };
     }
 
-    private static Player player(UUID uuid, List<Component> replies) {
+    private static Player player(UUID uuid, List<Component> replies, int stackSize) {
         var held = new ItemStack() {
             @Override public boolean isEmpty() { return false; }
+            @Override public int getAmount() { return stackSize; }
             @Override public ItemStack clone() { return this; }
         };
         var inventory = (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),

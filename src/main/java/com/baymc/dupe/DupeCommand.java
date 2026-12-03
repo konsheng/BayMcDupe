@@ -103,7 +103,7 @@ final class DupeCommand implements TabExecutor {
         }
         if (result.blockedPath() != null) {
             audit.accept("[黑名单审计] player=" + player.getName() + " uuid=" + player.getUniqueId()
-                    + " copies=" + copies + " path=" + result.blockedIdPath());
+                    + " copies=" + copies + " stack_size=" + snapshot.getAmount() + " path=" + result.blockedIdPath());
             return config.reject(player, "blacklisted", Placeholder.component("path", result.blockedPath()));
         }
 
