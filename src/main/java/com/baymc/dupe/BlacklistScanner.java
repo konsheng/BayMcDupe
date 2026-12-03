@@ -25,15 +25,11 @@ final class BlacklistScanner {
     private static final ScanResult UNREADABLE = new ScanResult(null, null, true);
     private static final String PATH_SEPARATOR = " > ";
 
-    private final Set<NamespacedKey> blocked;
+    private BlacklistScanner() {}
 
-    BlacklistScanner(Set<NamespacedKey> blocked) {
-        this.blocked = Set.copyOf(blocked);
-    }
-
-    ScanResult scan(ItemStack source) {
+    static ScanResult scan(ItemStack source, Set<NamespacedKey> blocked) {
         try {
-            return new Inspection().visit(source, 0);
+            return new Inspection(blocked).visit(source, 0);
         } catch (RuntimeException ex) {
             return UNREADABLE;
         }
@@ -41,8 +37,13 @@ final class BlacklistScanner {
 
     record ScanResult(Component blockedPath, String blockedIdPath, boolean unreadable) {}
 
-    private final class Inspection {
+    private static final class Inspection {
+        private final Set<NamespacedKey> blocked;
         private int entries;
+
+        Inspection(Set<NamespacedKey> blocked) {
+            this.blocked = blocked;
+        }
 
         private ScanResult visit(ItemStack item, int depth) {
             if (++entries > MAX_ENTRIES) {

@@ -15,8 +15,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -25,6 +26,7 @@ final class DupeCommand implements TabExecutor {
     private static final String RELOAD_PERMISSION = "baymcdupe.reload";
     private static final Pattern COOLDOWN_PERMISSION = Pattern.compile("baymcdupe\\.cooldown\\.([0-9]+)");
     private static final String BYPASS_COOLDOWN_PERMISSION = "baymcdupe.bypass.cooldown";
+    private static final String BYPASS_BLACKLIST_PERMISSION = "baymcdupe.bypass.blacklist";
     private final NamespacedKey nextUseKey;
     private final Supplier<Config> loader;
     private final Consumer<String> audit;
@@ -97,7 +99,8 @@ final class DupeCommand implements TabExecutor {
             return config.reject(player, "empty-hand");
         }
         ItemStack snapshot = held.clone();
-        var result = config.scanner().apply(snapshot);
+        Set<NamespacedKey> blacklist = player.hasPermission(BYPASS_BLACKLIST_PERMISSION) ? Set.of() : settings.blacklist();
+        var result = config.scanner().apply(snapshot, blacklist);
         if (result.unreadable()) {
             return config.reject(player, "container-check-failed");
         }
@@ -182,9 +185,10 @@ final class DupeCommand implements TabExecutor {
         return suggestions;
     }
 
-    record Config(DupeSettings settings, DupeMessages messages, Function<ItemStack, BlacklistScanner.ScanResult> scanner) {
+    record Config(DupeSettings settings, DupeMessages messages,
+                  BiFunction<ItemStack, Set<NamespacedKey>, BlacklistScanner.ScanResult> scanner) {
         Config(DupeSettings settings, DupeMessages messages) {
-            this(settings, messages, new BlacklistScanner(settings.blacklist())::scan);
+            this(settings, messages, BlacklistScanner::scan);
         }
 
         private boolean reject(CommandSender sender, String message, TagResolver... replacements) {

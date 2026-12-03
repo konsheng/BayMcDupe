@@ -34,6 +34,7 @@ import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -49,6 +50,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -445,6 +447,43 @@ class DupeReloadTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"dupe", "baymcdupe"})
+    void blacklistBypassSkipsIdMatchingButKeepsOtherChecks(String name) {
+        var settings = new DupeSettings(2, 60, Set.of(NamespacedKey.minecraft("barrier")), false, null, null);
+        var yaml = new YamlConfiguration();
+        yaml.set("invalid-copies", "too many");
+        yaml.set("container-check-failed", "unreadable");
+        yaml.set("success", "copied <added>");
+        yaml.set("cooldown", "cooldown");
+        var scans = new ArrayDeque<>(List.of(new BlacklistScanner.ScanResult(null, null, true),
+                new BlacklistScanner.ScanResult(null, null, false)));
+        var config = new DupeCommand.Config(settings, new DupeMessages(yaml), (item, blacklist) -> {
+            assertTrue(blacklist.isEmpty());
+            return scans.removeFirst();
+        });
+        var audit = new ArrayList<String>();
+        var executor = new DupeCommand(NEXT_USE, () -> config, audit::add);
+        var nextUse = new AtomicLong();
+        var permissions = Map.of("baymcdupe.dupe", true, "baymcdupe.bypass.blacklist", true);
+        var player = (Player) sender(Player.class, permissions, nextUse);
+        var entry = commandNamed(name);
+        String[] args = name.equals("dupe") ? new String[]{"3"} : new String[]{"dupe", "3"};
+        executor.onCommand(player, entry, name, args);
+        args[args.length - 1] = "2";
+        executor.onCommand(player, entry, name, args);
+        assertNull(player.getInventory().getItem(1));
+        assertEquals(0L, nextUse.get());
+
+        executor.onCommand(player, entry, name, args);
+        assertEquals(1, player.getInventory().getItem(1).getAmount());
+        assertEquals(1, player.getInventory().getItem(2).getAmount());
+        executor.onCommand(player, entry, name, args);
+        assertEquals(List.of("too many", "unreadable", "copied 2", "cooldown"), plainLines(replies));
+        assertTrue(scans.isEmpty());
+        assertTrue(audit.isEmpty());
+    }
+
+    @ParameterizedTest
     @MethodSource("cooldownPermissions")
     void successfulCopySetsOneDeadlineForBothCommands(int ordinary, Map<String, Boolean> suffixes, int expectedSeconds) {
         var permissions = new HashMap<>(Map.of("baymcdupe.dupe", true, "other.cooldown.1", true));
@@ -606,7 +645,7 @@ class DupeReloadTest {
         yaml.set("success-with-overflow", "added <added>, discarded <discarded>");
         yaml.set("cooldown", "<seconds>");
         var config = new DupeCommand.Config(settings, new DupeMessages(yaml),
-                item -> new BlacklistScanner.ScanResult(null, null, false));
+                (item, blacklist) -> new BlacklistScanner.ScanResult(null, null, false));
         return command(() -> config);
     }
 

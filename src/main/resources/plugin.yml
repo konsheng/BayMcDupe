@@ -11,7 +11,7 @@ commands:
     description: BayMcDupe 主命令
     usage: /baymcdupe help
   dupe:
-    description: 复制玩家主手中的物品
+    description: 复制玩家手中的物品
     usage: /dupe [数量]
 permissions:
   baymcdupe.dupe:
@@ -20,6 +20,9 @@ permissions:
   baymcdupe.bypass.cooldown:
     description: 绕过物品复制冷却
     default: false
+  baymcdupe.bypass.blacklist:
+    description: 绕过物品黑名单限制
+    default: op
   baymcdupe.reload:
     description: 重载插件配置和语言文件
     default: op

@@ -49,12 +49,16 @@ class BlacklistAuditTest {
                 new BlacklistScanner.ScanResult(barrier, "minecraft:barrier", false),
                 new BlacklistScanner.ScanResult(nested, "minecraft:shulker_box > minecraft:barrier", false),
                 new BlacklistScanner.ScanResult(null, null, true)));
-        var settings = new DupeSettings(8, 0, Set.of(), false, null, null);
+        var blocked = Set.of(NamespacedKey.minecraft("barrier"), NamespacedKey.minecraft("bedrock"));
+        var settings = new DupeSettings(8, 0, blocked, false, null, null);
         var yaml = new YamlConfiguration();
         yaml.set("blacklisted", "<path>");
         yaml.set("invalid-copies", "invalid quantity");
         yaml.set("container-check-failed", "unreadable container");
-        var config = new DupeCommand.Config(settings, new DupeMessages(yaml), item -> scans.removeFirst());
+        var config = new DupeCommand.Config(settings, new DupeMessages(yaml), (item, blacklist) -> {
+            assertEquals(blocked, blacklist);
+            return scans.removeFirst();
+        });
         var nextUse = NamespacedKey.minecraft("next-use");
         var direct = command("dupe");
         var root = command("baymcdupe");
