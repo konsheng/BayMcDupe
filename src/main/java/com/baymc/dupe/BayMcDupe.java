@@ -1,6 +1,8 @@
 package com.baymc.dupe;
 
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import io.papermc.paper.plugin.configuration.PluginMeta;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
@@ -17,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 public final class BayMcDupe extends JavaPlugin {
     private static final int BSTATS_PLUGIN_ID = 35828;
@@ -25,18 +28,20 @@ public final class BayMcDupe extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        long startNanos = System.nanoTime();
         try {
             saveDefaultConfig();
             if (!new File(getDataFolder(), "messages.yml").exists()) {
                 saveResource("messages.yml", false);
             }
             auditLog = new BlacklistAuditLog(getDataFolder().toPath(), getLogger());
+            TagResolver metadata = pluginTags(getPluginMeta());
             DupeCommand executor = new DupeCommand(new NamespacedKey(this, "next-use"),
-                    () -> loadCommandConfig(getDataFolder()), auditLog::record);
+                    () -> loadCommandConfig(getDataFolder(), metadata), auditLog::record);
             Objects.requireNonNull(getCommand("baymcdupe")).setExecutor(executor);
             Objects.requireNonNull(getCommand("dupe")).setExecutor(executor);
             metrics = new Metrics(this, BSTATS_PLUGIN_ID);
-            printStartupBanner();
+            printStartupBanner(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos), metadata);
         } catch (IllegalArgumentException error) {
             String diagnostic = "无法加载 BayMcDupe, 复制功能已停用: " + error.getMessage();
             diagnostic.lines().forEach(getLogger()::severe);
@@ -44,17 +49,23 @@ public final class BayMcDupe extends JavaPlugin {
         }
     }
 
-    private void printStartupBanner() {
-        var meta = getPluginMeta();
-        var serializer = LegacyComponentSerializer.legacyAmpersand();
-        var border = serializer.deserialize("&8&l&m" + " ".repeat(40) + "&r");
-        var title = serializer.deserialize("&b&l  " + meta.getName() + " &7v" + meta.getVersion() + " &8- &aEnabled");
+    static TagResolver pluginTags(PluginMeta meta) {
+        return TagResolver.resolver(
+                Placeholder.unparsed("name", meta.getName()),
+                Placeholder.unparsed("version", meta.getVersion()),
+                Placeholder.unparsed("authors", String.join(", ", meta.getAuthors())),
+                Placeholder.unparsed("website", Objects.toString(meta.getWebsite(), "")));
+    }
+
+    private void printStartupBanner(long elapsedMillis, TagResolver metadata) {
         var console = getServer().getConsoleSender();
-        console.sendMessage(border);
-        console.sendMessage(title);
-        console.sendMessage(serializer.deserialize("&7  作者: &f" + String.join(", ", meta.getAuthors())));
-        console.sendMessage(serializer.deserialize("&7  地址: &b" + meta.getWebsite()));
-        console.sendMessage(border);
+        String border = "<dark_gray><bold><strikethrough>" + " ".repeat(40) + "</strikethrough></bold></dark_gray>";
+        console.sendRichMessage(border);
+        console.sendRichMessage("<aqua><bold>  <name> </bold></aqua><gray>v<version> </gray><dark_gray>- </dark_gray><green>Enabled</green>", metadata);
+        console.sendRichMessage("<gray>  作者: </gray><white><authors></white>", metadata);
+        console.sendRichMessage("<gray>  地址: </gray><aqua><website></aqua>", metadata);
+        console.sendRichMessage(border);
+        getLogger().info(getName() + " 已启用 (耗时 " + elapsedMillis + " ms)");
     }
 
     @Override
@@ -69,7 +80,7 @@ public final class BayMcDupe extends JavaPlugin {
         }
     }
 
-    static DupeCommand.Config loadCommandConfig(File folder) {
+    static DupeCommand.Config loadCommandConfig(File folder, TagResolver... metadata) {
         var config = readYaml(folder, "config.yml");
         var language = readYaml(folder, "messages.yml");
         DupeSettings settings;
@@ -78,7 +89,7 @@ public final class BayMcDupe extends JavaPlugin {
         } catch (IllegalArgumentException invalid) {
             throw new IllegalArgumentException("config.yml: " + invalid.getMessage(), invalid);
         }
-        var result = new DupeCommand.Config(settings, new DupeMessages(language.config()));
+        var result = new DupeCommand.Config(settings, new DupeMessages(language.config(), metadata));
         config.saveIfChanged();
         language.saveIfChanged();
         return result;

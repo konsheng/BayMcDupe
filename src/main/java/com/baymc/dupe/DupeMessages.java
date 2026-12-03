@@ -22,11 +22,12 @@ final class DupeMessages {
     private final YamlConfiguration language;
     private final MiniMessage miniMessage;
 
-    DupeMessages(YamlConfiguration yaml) {
+    DupeMessages(YamlConfiguration yaml, TagResolver... metadata) {
         language = yaml;
-        Component prefix = renderText(MiniMessage.miniMessage(), text(yaml.get("prefix")));
+        TagResolver pluginTags = TagResolver.resolver(metadata);
+        Component prefix = renderText(MiniMessage.miniMessage(), text(yaml.get("prefix")), pluginTags);
         miniMessage = MiniMessage.builder()
-                .tags(TagResolver.resolver(TagResolver.standard(), Placeholder.component("prefix", prefix)))
+                .tags(TagResolver.resolver(TagResolver.standard(), pluginTags, Placeholder.component("prefix", prefix)))
                 .build();
     }
 

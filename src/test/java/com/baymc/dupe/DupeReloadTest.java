@@ -2,6 +2,7 @@ package com.baymc.dupe;
 
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.Command;
@@ -13,6 +14,8 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.InvalidDescriptionException;
+import org.bukkit.plugin.PluginDescriptionFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -24,6 +27,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -54,6 +58,31 @@ class DupeReloadTest {
     private final List<Sound> sounds = new ArrayList<>();
 
     @Test
+    void rootDisplaysPluginMetadataWithTheBundledStyles(@TempDir Path folder) throws IOException, InvalidDescriptionException {
+        var meta = new PluginDescriptionFile(new StringReader("""
+                name: DemoPlugin
+                version: 2.7.4
+                main: example.DemoPlugin
+                authors: ['<red>Owner', Maintainer]
+                website: https://example.org/demo
+                """));
+        Files.writeString(folder.resolve("config.yml"), "blacklist: []\n");
+        Files.createFile(folder.resolve("messages.yml"));
+        var config = BayMcDupe.loadCommandConfig(folder.toFile(), BayMcDupe.pluginTags(meta));
+        var command = command(() -> config);
+        command.onCommand(sender(CommandSender.class, Set.of()), ROOT, "baymcdupe", new String[0]);
+
+        assertEquals(List.of("DemoPlugin (v2.7.4)", "- 作者: <red>Owner, Maintainer",
+                "- 支持地址: https://example.org/demo", "- 使用 /baymcdupe help 查看帮助"), plainLines(replies));
+        var styled = replies.stream().map(LegacyComponentSerializer.legacyAmpersand()::serialize).toList();
+        assertTrue(styled.get(0).contains("&b&lDemoPlugin"));
+        assertTrue(styled.get(0).contains("&7(v2.7.4)"));
+        assertTrue(styled.get(1).contains("&f<red>Owner, Maintainer"));
+        assertTrue(styled.get(2).contains("&bhttps://example.org/demo"));
+        assertTrue(styled.get(3).contains("&e/baymcdupe help"));
+    }
+
+    @Test
     void rootAndHelpDisplayTheMessagesConfiguredByTheServer(@TempDir Path folder) throws IOException {
         Files.writeString(folder.resolve("messages.yml"), """
                 root-hint: 'Hello'
@@ -76,19 +105,21 @@ class DupeReloadTest {
     @Test
     void sendsEachHintHelpAndRejectionLineSeparately(@TempDir Path folder) throws IOException {
         Files.writeString(folder.resolve("config.yml"), "blacklist: []\nsounds:\n  enabled: true\n");
-        Files.writeString(folder.resolve("messages.yml"), "player-only: ['First', 'Second']\n");
+        Files.writeString(folder.resolve("messages.yml"), """
+                root-hint: ['Hint', 'Use help']
+                root-usage: ['Help', 'Copy', 'Reload']
+                player-only: ['First', 'Second']
+                """);
         var config = BayMcDupe.loadCommandConfig(folder.toFile());
         var command = command(() -> config);
         var player = sender(Player.class, Set.of());
 
         command.onCommand(player, ROOT, "baymcdupe", new String[0]);
         var hint = List.copyOf(replies);
-        assertEquals(2, hint.size());
-        assertTrue(plainLines(hint).stream().noneMatch(line -> line.contains("\n")));
+        assertEquals(List.of("Hint", "Use help"), plainLines(hint));
         replies.clear();
         command.onCommand(player, ROOT, "baymcdupe", new String[]{"help"});
-        assertEquals(5, replies.size());
-        assertTrue(plainLines(replies).stream().noneMatch(line -> line.contains("\n")));
+        assertEquals(List.of("Help", "Copy", "Reload"), plainLines(replies));
         assertTrue(sounds.isEmpty());
 
         replies.clear();

@@ -1,10 +1,12 @@
 prefix: '<gradient:#FFB75E:#ED8F03>BayMcDupe</gradient> <#78909C>»</#78909C> '
 
 root-hint:
-  - '<gray>复制主手中的整组物品</gray>'
-  - '<gray>使用 <yellow>/baymcdupe help</yellow> 查看帮助</gray>'
+  - '<aqua><bold><name></bold></aqua> <gray>(v<version>)</gray>'
+  - '<dark_gray>-</dark_gray> <gray>作者:</gray> <white><authors></white>'
+  - '<dark_gray>-</dark_gray> <gray>支持地址:</gray> <aqua><website></aqua>'
+  - '<dark_gray>-</dark_gray> <gray>使用 <yellow>/baymcdupe help</yellow> 查看帮助</gray>'
 root-usage:
-  - '<prefix><gold>命令帮助</gold>'
+  - '<aqua><bold><name></bold></aqua> <white>帮助</white> <gray>(v<version>)</gray>'
   - '<yellow>/baymcdupe help</yellow> <gray>- 查看帮助</gray>'
   - '<yellow>/dupe [数量]</yellow> <gray>- 复制手持物品</gray>'
   - '<yellow>/baymcdupe dupe [数量]</yellow> <gray>- 复制手持物品</gray>'
