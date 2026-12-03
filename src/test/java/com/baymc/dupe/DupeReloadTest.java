@@ -77,13 +77,13 @@ class DupeReloadTest {
         command.onCommand(sender(CommandSender.class, Set.of()), ROOT, "baymcdupe", new String[0]);
 
         assertEquals(List.of("DemoPlugin (v2.7.4)", "- 作者: <red>Owner, Maintainer",
-                "- 支持地址: https://example.org/demo", "- 使用 /baymcdupe help 查看帮助"), plainLines(replies));
+                "- 地址: https://example.org/demo", "- 使用 /baymcdupe help 查看帮助"), plainLines(replies));
         var styled = replies.stream().map(LegacyComponentSerializer.legacyAmpersand()::serialize).toList();
         assertTrue(styled.get(0).contains("&b&lDemoPlugin"));
         assertTrue(styled.get(0).contains("&7(v2.7.4)"));
         assertTrue(styled.get(1).contains("&f<red>Owner, Maintainer"));
         assertTrue(styled.get(2).contains("&bhttps://example.org/demo"));
-        assertTrue(styled.get(3).contains("&e/baymcdupe help"));
+        assertTrue(styled.get(3).contains("&b/baymcdupe help"));
     }
 
     @Test
@@ -605,6 +605,30 @@ class DupeReloadTest {
         assertEquals(List.of("dupe"), command.onTabComplete(console, ROOT, "baymcdupe", new String[]{"Du"}));
         assertTrue(command.onCommand(console, ROOT, "baymcdupe", new String[]{"dupe"}));
         assertLastReply("Current player only");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dupe", "baymcdupe"})
+    void suggestsPermittedCopyCountsOnlyInTheQuantityArgument(String name) {
+        var entry = commandNamed(name);
+        var command = command(() -> config("Current", 12));
+        var limited = command(() -> config("Current", 3));
+        var player = sender(Player.class, Set.of("baymcdupe.dupe"));
+        var console = sender(ConsoleCommandSender.class, Set.of("baymcdupe.dupe"));
+        var viewer = sender(Player.class, Set.of());
+        String[] args = name.equals("dupe") ? new String[]{""} : new String[]{"DuPe", ""};
+        var expected = List.of("1", "2", "3", "4", "5", "6", "7", "8");
+
+        assertEquals(expected, command.onTabComplete(player, entry, name, args));
+        assertEquals(expected, command.onTabComplete(console, entry, name, args));
+        assertEquals(List.of(), command.onTabComplete(viewer, entry, name, args));
+        assertEquals(List.of("1", "2", "3"), limited.onTabComplete(player, entry, name, args));
+        args[args.length - 1] = "2";
+        assertEquals(List.of("2"), command.onTabComplete(player, entry, name, args));
+        args[args.length - 1] = "4";
+        assertEquals(List.of(), limited.onTabComplete(player, entry, name, args));
+        String[] extra = name.equals("dupe") ? new String[]{"2", ""} : new String[]{"dupe", "2", ""};
+        assertEquals(List.of(), command.onTabComplete(player, entry, name, extra));
     }
 
     private static DupeCommand command(Supplier<DupeCommand.Config> loader) {

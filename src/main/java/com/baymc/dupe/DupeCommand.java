@@ -20,6 +20,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 final class DupeCommand implements TabExecutor {
     private static final String DUPE_PERMISSION = "baymcdupe.dupe";
@@ -168,7 +169,13 @@ final class DupeCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if ("dupe".equals(command.getName()) || args.length != 1) {
+        if ("dupe".equals(command.getName())) {
+            return args.length == 1 ? suggestCopies(sender, args[0]) : List.of();
+        }
+        if (args.length == 2 && "dupe".equalsIgnoreCase(args[0])) {
+            return suggestCopies(sender, args[1]);
+        }
+        if (args.length != 1) {
             return List.of();
         }
         String prefix = args[0].toLowerCase(Locale.ROOT);
@@ -183,6 +190,16 @@ final class DupeCommand implements TabExecutor {
             suggestions.add("reload");
         }
         return suggestions;
+    }
+
+    private List<String> suggestCopies(CommandSender sender, String prefix) {
+        if (!sender.hasPermission(DUPE_PERMISSION)) {
+            return List.of();
+        }
+        return IntStream.rangeClosed(1, Math.min(8, active.settings().maxCopies()))
+                .mapToObj(Integer::toString)
+                .filter(value -> value.startsWith(prefix))
+                .toList();
     }
 
     record Config(DupeSettings settings, DupeMessages messages,
