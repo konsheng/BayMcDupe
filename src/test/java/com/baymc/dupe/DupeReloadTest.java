@@ -45,6 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
+import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -484,6 +485,30 @@ class DupeReloadTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"1, 1秒", "59, 59秒", "60, 1分", "61, 1分1秒", "120, 2分", "125, 2分5秒", "3599, 59分59秒",
+            "3600, 1小时", "3601, 1小时0分1秒", "3660, 1小时1分", "3661, 1小时1分1秒", "86400, 24小时",
+            "2147483647, 596523小时14分7秒"})
+    void formatsRemainingCooldownInHoursMinutesAndSeconds(long seconds, String expected) {
+        assertEquals(expected, DupeCommand.formatRemainingTime(seconds));
+    }
+
+    @Test
+    void rendersRemainingTimeInTheBundledCooldownMessage(@TempDir Path folder) throws IOException {
+        Files.writeString(folder.resolve("config.yml"), "blacklist: []\ncooldown-seconds: 600\n");
+        var command = command(() -> BayMcDupe.loadCommandConfig(folder.toFile()));
+        long deadline = System.currentTimeMillis() + 3_661_500L;
+        var player = sender(Player.class, Map.of("baymcdupe.dupe", true), new AtomicLong(deadline));
+
+        long before = System.currentTimeMillis();
+        command.onCommand(player, DUPE, "dupe", new String[0]);
+        long after = System.currentTimeMillis();
+        var actual = plainLines(replies);
+        assertTrue(possibleRemainingTimes(deadline, before, after)
+                .map(remaining -> "BayMcDupe » 复制冷却中, 请在 " + remaining + " 后再试")
+                .anyMatch(message -> actual.equals(List.of(message))), actual::toString);
+    }
+
+    @ParameterizedTest
     @MethodSource("cooldownPermissions")
     void successfulCopySetsOneDeadlineForBothCommands(int ordinary, Map<String, Boolean> suffixes, int expectedSeconds) {
         var permissions = new HashMap<>(Map.of("baymcdupe.dupe", true, "other.cooldown.1", true));
@@ -502,10 +527,15 @@ class DupeReloadTest {
         permissions.put("baymcdupe.cooldown.0", true);
         long beforeRetry = System.currentTimeMillis();
         command.onCommand(player, ROOT, "baymcdupe", new String[]{"dupe"});
-        long remaining = Long.parseLong(PlainTextComponentSerializer.plainText().serialize(replies.getLast()));
-        assertTrue(remaining >= Math.ceilDiv(deadline - System.currentTimeMillis(), 1000L));
-        assertTrue(remaining <= Math.ceilDiv(deadline - beforeRetry, 1000L));
+        long afterRetry = System.currentTimeMillis();
+        String remaining = PlainTextComponentSerializer.plainText().serialize(replies.getLast());
+        assertTrue(possibleRemainingTimes(deadline, beforeRetry, afterRetry).anyMatch(remaining::equals), remaining);
         assertEquals(deadline, nextUse.get());
+    }
+
+    private static Stream<String> possibleRemainingTimes(long deadline, long before, long after) {
+        return LongStream.rangeClosed(Math.ceilDiv(deadline - after, 1000L), Math.ceilDiv(deadline - before, 1000L))
+                .mapToObj(DupeCommand::formatRemainingTime);
     }
 
     private static Stream<Arguments> cooldownPermissions() {
@@ -667,7 +697,7 @@ class DupeReloadTest {
         yaml.set("hotbar-full", "hotbar full");
         yaml.set("success", "copied");
         yaml.set("success-with-overflow", "added <added>, discarded <discarded>");
-        yaml.set("cooldown", "<seconds>");
+        yaml.set("cooldown", "<remaining>");
         var config = new DupeCommand.Config(settings, new DupeMessages(yaml),
                 (item, blacklist) -> new BlacklistScanner.ScanResult(null, null, false));
         return command(() -> config);

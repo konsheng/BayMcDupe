@@ -90,7 +90,9 @@ final class DupeCommand implements TabExecutor {
             long expiresAt = data.getOrDefault(nextUseKey, PersistentDataType.LONG, 0L);
             long now = System.currentTimeMillis();
             if (expiresAt > now) {
-                return config.reject(player, "cooldown", number("seconds", Math.ceilDiv(expiresAt - now, 1000L)));
+                long remainingSeconds = Math.ceilDiv(expiresAt - now, 1000L);
+                return config.reject(player, "cooldown",
+                        Placeholder.unparsed("remaining", formatRemainingTime(remainingSeconds)));
             }
         }
 
@@ -161,6 +163,19 @@ final class DupeCommand implements TabExecutor {
             return active.reject(sender, "reload-failed", Placeholder.unparsed("reason", invalid.getMessage()));
         }
         return active.reply(sender, active.settings().successSound(), "reload-success");
+    }
+
+    static String formatRemainingTime(long seconds) {
+        if (seconds < 60) {
+            return seconds + "秒";
+        }
+        if (seconds % 3600 == 0) {
+            return seconds / 3600 + "小时";
+        }
+        long totalMinutes = seconds / 60;
+        String hours = totalMinutes >= 60 ? totalMinutes / 60 + "小时" : "";
+        long remainingSeconds = seconds % 60;
+        return hours + totalMinutes % 60 + "分" + (remainingSeconds == 0 ? "" : remainingSeconds + "秒");
     }
 
     private static TagResolver number(String name, long value) {
