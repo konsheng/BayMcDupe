@@ -39,13 +39,16 @@ jobs:
     needs: build
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ github.ref }}
+      queue: max
     permissions:
       contents: write
     steps:
       - name: 检出发布标签对应的提交
         uses: actions/checkout@v6
         with:
-          persist-credentials: false
+          ref: ${{ github.sha }}
 
       - name: 下载待发布的插件包
         uses: actions/download-artifact@v8
@@ -55,10 +58,19 @@ jobs:
           merge-multiple: true
           skip-decompress: true
 
-      - name: 创建发布版本并上传插件包
+      - name: 创建或更新发布版本
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
         run: |
+          # 同名标签可能在构建期间被移到另一个提交
+          git fetch --quiet --no-tags --depth=1 origin "$GITHUB_REF"
+          if [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" != "$(git rev-parse HEAD)" ]]; then
+            echo "标签 $GITHUB_REF_NAME 已指向其他提交，跳过本次发布"
+            exit 0
+          fi
+
           jar="dist/BayMcDupe-${GITHUB_REF_NAME#v}.jar"
           if [[ ! -f "$jar" ]]; then
             echo "::error::找不到标签 $GITHUB_REF_NAME 对应的插件包 $jar，请检查 Gradle 项目版本是否与标签一致"
@@ -68,4 +80,13 @@ jobs:
           git log -1 --format='## 提交信息%n%n%s' HEAD > "$notes"
           git log -1 --format='%b' HEAD |
             sed -E '/^([[:space:]]|$|[-*+] |[0-9]+[.)] )/!s/^/- /' >> "$notes"
-          gh release create "$GITHUB_REF_NAME" "$jar" --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file "$notes"
+          has_release=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -f tag="$GITHUB_REF_NAME" \
+            -f query='query($owner: String!, $repo: String!, $tag: String!) {
+              repository(owner: $owner, name: $repo) { release(tagName: $tag) { id } }
+            }' --jq '.data.repository.release != null')
+          if [[ "$has_release" == true ]]; then
+            gh release upload "$GITHUB_REF_NAME" "$jar" --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$notes" --draft=false
+          else
+            gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --notes-file "$notes"
+          fi
