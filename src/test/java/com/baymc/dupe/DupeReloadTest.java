@@ -41,6 +41,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
@@ -449,7 +450,7 @@ class DupeReloadTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"dupe", "baymcdupe"})
-    void blacklistBypassSkipsIdMatchingButKeepsOtherChecks(String name) {
+    void blacklistBypassPreservesChecksAndDoesNotAuditOrdinaryItems(String name) {
         var settings = new DupeSettings(2, 60, Set.of(NamespacedKey.minecraft("barrier")), false, null, null);
         var yaml = new YamlConfiguration();
         yaml.set("invalid-copies", "too many");
@@ -458,8 +459,9 @@ class DupeReloadTest {
         yaml.set("cooldown", "cooldown");
         var scans = new ArrayDeque<>(List.of(new BlacklistScanner.ScanResult(null, null, true),
                 new BlacklistScanner.ScanResult(null, null, false)));
-        var config = new DupeCommand.Config(settings, new DupeMessages(yaml), (item, blacklist) -> {
-            assertTrue(blacklist.isEmpty());
+        var config = new DupeCommand.Config(settings, new DupeMessages(yaml), (item, blacklist, continueAfterMatch) -> {
+            assertEquals(settings.blacklist(), blacklist);
+            assertTrue(continueAfterMatch);
             return scans.removeFirst();
         });
         var audit = new ArrayList<String>();
@@ -482,6 +484,41 @@ class DupeReloadTest {
         assertEquals(List.of("too many", "unreadable", "copied 2", "cooldown"), plainLines(replies));
         assertTrue(scans.isEmpty());
         assertTrue(audit.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dupe", "baymcdupe"})
+    void blacklistBypassAuditsOnlyTheAmountDelivered(String name) {
+        var settings = new DupeSettings(2, 0, Set.of(NamespacedKey.minecraft("barrier")), false, null, null);
+        var yaml = new YamlConfiguration();
+        yaml.set("hotbar-full", "full");
+        yaml.set("success-with-overflow", "copied <added>, discarded <discarded>");
+        String path = "minecraft:shulker_box > minecraft:barrier";
+        var nestedHit = new BlacklistScanner.ScanResult(Component.text(path), path, false);
+        var config = new DupeCommand.Config(settings, new DupeMessages(yaml), (item, blacklist, continueAfterMatch) -> {
+            assertEquals(settings.blacklist(), blacklist);
+            assertTrue(continueAfterMatch);
+            return nestedHit;
+        });
+        var audit = new ArrayList<String>();
+        var executor = new DupeCommand(NEXT_USE, () -> config, audit::add);
+        var player = (Player) sender(Player.class, Set.of("baymcdupe.dupe", "baymcdupe.bypass.blacklist"));
+        var inventory = player.getInventory();
+        for (int slot = 1; slot < 9; slot++) {
+            inventory.setItem(slot, inventory.getItemInMainHand());
+        }
+        var entry = commandNamed(name);
+        String[] args = name.equals("dupe") ? new String[]{"2"} : new String[]{"dupe", "2"};
+        executor.onCommand(player, entry, name, args);
+        assertLastReply("full");
+        assertTrue(audit.isEmpty());
+
+        inventory.setItem(8, null);
+        executor.onCommand(player, entry, name, args);
+        assertLastReply("copied 1, discarded 1");
+        assertEquals(1, inventory.getItem(8).getAmount());
+        assertEquals(List.of("[黑名单审计] player=Alex uuid=" + player.getUniqueId()
+                + " copies=2 stack_size=1 result=放行 added=1 path=" + path), audit);
     }
 
     @ParameterizedTest
@@ -699,7 +736,7 @@ class DupeReloadTest {
         yaml.set("success-with-overflow", "added <added>, discarded <discarded>");
         yaml.set("cooldown", "<remaining>");
         var config = new DupeCommand.Config(settings, new DupeMessages(yaml),
-                (item, blacklist) -> new BlacklistScanner.ScanResult(null, null, false));
+                (item, blacklist, continueAfterMatch) -> new BlacklistScanner.ScanResult(null, null, false));
         return command(() -> config);
     }
 
@@ -714,6 +751,8 @@ class DupeReloadTest {
         return (CommandSender) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "hasPermission" -> permissions.getOrDefault(args[0], false);
+                    case "getName" -> "Alex";
+                    case "getUniqueId" -> new UUID(0, 1);
                     case "getEffectivePermissions" -> {
                         var effective = new HashSet<PermissionAttachmentInfo>();
                         permissions.forEach((node, granted) ->

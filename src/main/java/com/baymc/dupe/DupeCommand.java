@@ -16,7 +16,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -102,14 +101,13 @@ final class DupeCommand implements TabExecutor {
             return config.reject(player, "empty-hand");
         }
         ItemStack snapshot = held.clone();
-        Set<NamespacedKey> blacklist = player.hasPermission(BYPASS_BLACKLIST_PERMISSION) ? Set.of() : settings.blacklist();
-        var result = config.scanner().apply(snapshot, blacklist);
+        boolean bypassBlacklist = player.hasPermission(BYPASS_BLACKLIST_PERMISSION);
+        var result = config.scanner().scan(snapshot, settings.blacklist(), bypassBlacklist);
         if (result.unreadable()) {
             return config.reject(player, "container-check-failed");
         }
-        if (result.blockedPath() != null) {
-            audit.accept("[黑名单审计] player=" + player.getName() + " uuid=" + player.getUniqueId()
-                    + " copies=" + copies + " stack_size=" + snapshot.getAmount() + " path=" + result.blockedIdPath());
+        if (result.blockedPath() != null && !bypassBlacklist) {
+            auditBlacklist(player, copies, snapshot.getAmount(), result.blockedIdPath(), 0);
             return config.reject(player, "blacklisted", Placeholder.component("path", result.blockedPath()));
         }
 
@@ -123,12 +121,22 @@ final class DupeCommand implements TabExecutor {
             long nextUse = System.currentTimeMillis() + cooldownSeconds * 1000L;
             data.set(nextUseKey, PersistentDataType.LONG, nextUse);
         }
+        if (result.blockedPath() != null) {
+            auditBlacklist(player, copies, snapshot.getAmount(), result.blockedIdPath(), added);
+        }
 
         String message = added == requested ? "success" : "success-with-overflow";
         return config.reply(player, settings.successSound(), message,
                 number("copies", copies), number("stack_size", snapshot.getAmount()),
                 Placeholder.component("item", snapshot.effectiveName()), number("added", added),
                 number("discarded", requested - added));
+    }
+
+    private void auditBlacklist(Player player, int copies, int stackSize, String path, long added) {
+        String outcome = added > 0 ? "放行" : "拒绝";
+        audit.accept("[黑名单审计] player=" + player.getName() + " uuid=" + player.getUniqueId()
+                + " copies=" + copies + " stack_size=" + stackSize
+                + " result=" + outcome + " added=" + added + " path=" + path);
     }
 
     private static int cooldownSeconds(Player player, int defaultSeconds) {
@@ -217,8 +225,12 @@ final class DupeCommand implements TabExecutor {
                 .toList();
     }
 
-    record Config(DupeSettings settings, DupeMessages messages,
-                  BiFunction<ItemStack, Set<NamespacedKey>, BlacklistScanner.ScanResult> scanner) {
+    @FunctionalInterface
+    interface ItemScanner {
+        BlacklistScanner.ScanResult scan(ItemStack source, Set<NamespacedKey> blacklist, boolean continueAfterMatch);
+    }
+
+    record Config(DupeSettings settings, DupeMessages messages, ItemScanner scanner) {
         Config(DupeSettings settings, DupeMessages messages) {
             this(settings, messages, BlacklistScanner::scan);
         }

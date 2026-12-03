@@ -27,9 +27,9 @@ final class BlacklistScanner {
 
     private BlacklistScanner() {}
 
-    static ScanResult scan(ItemStack source, Set<NamespacedKey> blocked) {
+    static ScanResult scan(ItemStack source, Set<NamespacedKey> blocked, boolean continueAfterMatch) {
         try {
-            return new Inspection(blocked).visit(source, 0);
+            return new Inspection(blocked, continueAfterMatch).visit(source, 0);
         } catch (RuntimeException ex) {
             return UNREADABLE;
         }
@@ -39,10 +39,13 @@ final class BlacklistScanner {
 
     private static final class Inspection {
         private final Set<NamespacedKey> blocked;
+        private final boolean continueAfterMatch;
+        private boolean foundMatch;
         private int entries;
 
-        Inspection(Set<NamespacedKey> blocked) {
+        Inspection(Set<NamespacedKey> blocked, boolean continueAfterMatch) {
             this.blocked = blocked;
+            this.continueAfterMatch = continueAfterMatch;
         }
 
         private ScanResult visit(ItemStack item, int depth) {
@@ -57,8 +60,13 @@ final class BlacklistScanner {
             }
             var type = item.getType();
             NamespacedKey id = type.getKey();
-            if (blocked.contains(id)) {
-                return new ScanResult(Component.translatable(type), id.toString(), false);
+            ScanResult firstMatch = ALLOWED;
+            if (!foundMatch && blocked.contains(id)) {
+                foundMatch = true;
+                firstMatch = new ScanResult(Component.translatable(type), id.toString(), false);
+                if (!continueAfterMatch) {
+                    return firstMatch;
+                }
             }
             if (item.hasData(DataComponentTypes.CONTAINER_LOOT)) {
                 return UNREADABLE;
@@ -73,11 +81,14 @@ final class BlacklistScanner {
                     if (result.blockedPath() != null) {
                         Component path = Component.empty().append(Component.translatable(type))
                                 .append(Component.text(PATH_SEPARATOR)).append(result.blockedPath());
-                        return new ScanResult(path, id + PATH_SEPARATOR + result.blockedIdPath(), false);
+                        firstMatch = new ScanResult(path, id + PATH_SEPARATOR + result.blockedIdPath(), false);
+                        if (!continueAfterMatch) {
+                            return firstMatch;
+                        }
                     }
                 }
             }
-            return ALLOWED;
+            return firstMatch;
         }
     }
 

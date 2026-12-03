@@ -29,6 +29,7 @@ import java.util.logging.Logger;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BlacklistAuditTest {
@@ -55,8 +56,9 @@ class BlacklistAuditTest {
         yaml.set("blacklisted", "<path>");
         yaml.set("invalid-copies", "invalid quantity");
         yaml.set("container-check-failed", "unreadable container");
-        var config = new DupeCommand.Config(settings, new DupeMessages(yaml), (item, blacklist) -> {
+        var config = new DupeCommand.Config(settings, new DupeMessages(yaml), (item, blacklist, continueAfterMatch) -> {
             assertEquals(blocked, blacklist);
+            assertFalse(continueAfterMatch);
             return scans.removeFirst();
         });
         var nextUse = NamespacedKey.minecraft("next-use");
@@ -84,8 +86,8 @@ class BlacklistAuditTest {
         }
 
         String prefix = "[黑名单审计] player=Alex uuid=" + uuid;
-        var expected = List.of(prefix + " copies=1 stack_size=64 path=minecraft:barrier",
-                prefix + " copies=3 stack_size=1 path=minecraft:shulker_box > minecraft:barrier");
+        var expected = List.of(prefix + " copies=1 stack_size=64 result=拒绝 added=0 path=minecraft:barrier",
+                prefix + " copies=3 stack_size=1 result=拒绝 added=0 path=minecraft:shulker_box > minecraft:barrier");
         assertEquals(expected, entries);
         var lines = Files.readAllLines(logFile);
         assertEquals(firstRun.getFirst(), lines.getFirst());
