@@ -1,0 +1,70 @@
+name: 构建与发布
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 构建插件
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v6
+
+      - name: 配置 Java 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: 构建并运行测试
+        run: ./gradlew build
+
+      - name: 上传待发布的插件包
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: 插件包
+          path: build/libs/*.jar
+          if-no-files-found: error
+
+  release:
+    name: 发布版本
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 检出发布标签对应的提交
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: 下载待发布的插件包
+        uses: actions/download-artifact@v8
+        with:
+          name: 插件包
+          path: dist
+
+      - name: 创建发布版本并上传插件包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jar="dist/BayMcDupe-${GITHUB_REF_NAME#v}.jar"
+          if [[ ! -f "$jar" ]]; then
+            echo "::error::找不到标签 $GITHUB_REF_NAME 对应的插件包 $jar，请检查 Gradle 项目版本是否与标签一致"
+            exit 1
+          fi
+          notes="$RUNNER_TEMP/release-notes.md"
+          git log -1 --format='## 提交信息%n%n%s' HEAD > "$notes"
+          git log -1 --format='%b' HEAD |
+            sed -E '/^([[:space:]]|$|[-*+] |[0-9]+[.)] )/!s/^/- /' >> "$notes"
+          gh release create "$GITHUB_REF_NAME" "$jar" --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file "$notes"
