@@ -13,6 +13,7 @@ copy-usage: '<prefix><yellow>用法: /dupe [数量] 或 /baymcdupe dupe [数量]
 player-only: '<prefix><red>只有玩家可以使用此命令</red>'
 no-permission: '<prefix><red>您没有使用此命令的权限</red>'
 empty-hand: '<prefix><yellow>请先在主手拿着要复制的物品</yellow>'
+hotbar-full: '<prefix><yellow>物品栏空间不足, 请腾出空间后重试</yellow>'
 invalid-copies: '<prefix><yellow>复制数量必须是 1 到 <max> 之间的整数</yellow>'
 cooldown: '<prefix><yellow>复制冷却中, 请在 <seconds> 秒后再试</yellow>'
 blacklisted: '<prefix><red>无法复制, 命中黑名单: <path></red>'

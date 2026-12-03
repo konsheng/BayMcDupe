@@ -378,6 +378,27 @@ class DupeReloadTest {
         assertEquals(0L, nextUse.get());
     }
 
+    @Test
+    void fullHotbarCanRetryImmediatelyAfterFreeingOneSlot() {
+        var nextUse = new AtomicLong(1L);
+        var player = (Player) sender(Player.class, Map.of("baymcdupe.dupe", true), nextUse);
+        var inventory = player.getInventory();
+        for (int slot = 1; slot < 9; slot++) {
+            inventory.setItem(slot, inventory.getItemInMainHand());
+        }
+        var command = cooldownCommand(30);
+        command.onCommand(player, DUPE, "dupe", new String[]{"3"});
+        assertLastReply("hotbar full");
+        assertEquals(1L, nextUse.get());
+
+        inventory.setItem(8, null);
+        long beforeRetry = System.currentTimeMillis();
+        command.onCommand(player, ROOT, "baymcdupe", new String[]{"dupe", "3"});
+        assertLastReply("added 1, discarded 2");
+        assertEquals(1, inventory.getItem(8).getAmount());
+        assertTrue(nextUse.get() >= beforeRetry + 30_000L && nextUse.get() <= System.currentTimeMillis() + 30_000L);
+    }
+
     @ParameterizedTest
     @CsvSource({"600, true", "0, false"})
     void bypassOrDisabledCooldownIgnoresAnExistingDeadline(int ordinary, boolean bypass) {
@@ -452,9 +473,11 @@ class DupeReloadTest {
     }
 
     private static DupeCommand cooldownCommand(int ordinary) {
-        var settings = new DupeSettings(1, ordinary, Set.of(), false, null, null);
+        var settings = new DupeSettings(8, ordinary, Set.of(), false, null, null);
         var yaml = new YamlConfiguration();
+        yaml.set("hotbar-full", "hotbar full");
         yaml.set("success", "copied");
+        yaml.set("success-with-overflow", "added <added>, discarded <discarded>");
         yaml.set("cooldown", "<seconds>");
         var config = new DupeCommand.Config(settings, new DupeMessages(yaml),
                 item -> new BlacklistScanner.ScanResult(null, null, false));
@@ -468,6 +491,7 @@ class DupeReloadTest {
     }
 
     private CommandSender sender(Class<? extends CommandSender> type, Map<String, Boolean> permissions, AtomicLong nextUse) {
+        var inventory = copyInventory();
         return (CommandSender) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "hasPermission" -> permissions.getOrDefault(args[0], false);
@@ -478,7 +502,7 @@ class DupeReloadTest {
                         yield effective;
                     }
                     case "getPersistentDataContainer" -> cooldownData(nextUse);
-                    case "getInventory" -> copyInventory();
+                    case "getInventory" -> inventory;
                     case "sendMessage" -> {
                         replies.add((Component) args[0]);
                         yield null;
