@@ -33,8 +33,8 @@ BayMcDupe 是适用于无规则服务器的物品复制插件。支持  Paper �
 | --- | --- | --- |
 | `baymcdupe.dupe` | 所有玩家 | 使用复制命令 |
 | `baymcdupe.cooldown.<秒数>` | 默认关闭 | 自定义冷却时间 |
-| `baymcdupe.bypass.cooldown` | 默认关闭 | 绕过冷却限制 |
-| `baymcdupe.bypass.blacklist` | OP | 绕过物品黑名单限制 |
+| `baymcdupe.bypass.cooldown` | OP | 绕过冷却时间限制 |
+| `baymcdupe.bypass.blacklist` | OP | 绕过黑名单限制 |
 | `baymcdupe.reload` | OP | 重载插件配置和语言文件 |
 
 ## 从源码构建

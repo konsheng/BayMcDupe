@@ -48,7 +48,6 @@ public final class BayMcDupe extends JavaPlugin {
 
     static TagResolver pluginTags(PluginMeta meta) {
         return TagResolver.resolver(
-                Placeholder.unparsed("name", meta.getName()),
                 Placeholder.unparsed("version", meta.getVersion()),
                 Placeholder.unparsed("authors", String.join(", ", meta.getAuthors())),
                 Placeholder.unparsed("website", Objects.toString(meta.getWebsite(), "")));
@@ -58,7 +57,8 @@ public final class BayMcDupe extends JavaPlugin {
         var console = getServer().getConsoleSender();
         String border = "<dark_gray><bold><strikethrough>" + " ".repeat(40) + "</strikethrough></bold></dark_gray>";
         console.sendRichMessage(border);
-        console.sendRichMessage("<aqua><bold>  <name> </bold></aqua><gray>v<version> </gray><dark_gray>- </dark_gray><green>Enabled</green>", metadata);
+        console.sendRichMessage("<aqua><bold>  " + getName() + " </bold></aqua><gray>v<version> </gray>"
+                + "<dark_gray>- </dark_gray><green>Enabled</green>", metadata);
         console.sendRichMessage("<gray>  作者: </gray><white><authors></white>", metadata);
         console.sendRichMessage("<gray>  地址: </gray><aqua><website></aqua>", metadata);
         console.sendRichMessage(border);

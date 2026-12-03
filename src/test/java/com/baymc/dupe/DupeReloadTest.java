@@ -64,7 +64,7 @@ class DupeReloadTest {
     private final List<Sound> sounds = new ArrayList<>();
 
     @Test
-    void rootDisplaysPluginMetadataWithTheBundledStyles(@TempDir Path folder) throws IOException, InvalidDescriptionException {
+    void rootAndHelpDisplayTheBundledNameWithPluginMetadata(@TempDir Path folder) throws IOException, InvalidDescriptionException {
         var meta = new PluginDescriptionFile(new StringReader("""
                 name: DemoPlugin
                 version: 2.7.4
@@ -76,16 +76,21 @@ class DupeReloadTest {
         Files.createFile(folder.resolve("messages.yml"));
         var config = BayMcDupe.loadCommandConfig(folder.toFile(), BayMcDupe.pluginTags(meta));
         var command = command(() -> config);
-        command.onCommand(sender(CommandSender.class, Set.of()), ROOT, "baymcdupe", new String[0]);
+        var viewer = sender(CommandSender.class, Set.of());
+        command.onCommand(viewer, ROOT, "baymcdupe", new String[0]);
 
-        assertEquals(List.of("DemoPlugin (v2.7.4)", "- 作者: <red>Owner, Maintainer",
+        assertEquals(List.of("BayMcDupe (v2.7.4)", "- 作者: <red>Owner, Maintainer",
                 "- 地址: https://example.org/demo", "- 使用 /baymcdupe help 查看帮助"), plainLines(replies));
         var styled = replies.stream().map(LegacyComponentSerializer.legacyAmpersand()::serialize).toList();
-        assertTrue(styled.get(0).contains("&b&lDemoPlugin"));
+        assertTrue(styled.get(0).contains("&b&lBayMcDupe"));
         assertTrue(styled.get(0).contains("&7(v2.7.4)"));
         assertTrue(styled.get(1).contains("&f<red>Owner, Maintainer"));
         assertTrue(styled.get(2).contains("&bhttps://example.org/demo"));
         assertTrue(styled.get(3).contains("&b/baymcdupe help"));
+
+        replies.clear();
+        command.onCommand(viewer, ROOT, "baymcdupe", new String[]{"help"});
+        assertEquals("BayMcDupe 帮助 (v2.7.4)", plainLines(replies).getFirst());
     }
 
     @Test

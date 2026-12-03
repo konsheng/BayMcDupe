@@ -1,12 +1,12 @@
 prefix: '<aqua>BayMcDupe</aqua> <#78909C>»</#78909C> '
 
 root-hint:
-  - '<aqua><bold><name></bold></aqua> <gray>(v<version>)</gray>'
+  - '<aqua><bold>BayMcDupe</bold></aqua> <gray>(v<version>)</gray>'
   - '<dark_gray>-</dark_gray> <gray>作者:</gray> <white><authors></white>'
   - '<dark_gray>-</dark_gray> <gray>地址:</gray> <aqua><website></aqua>'
   - '<dark_gray>-</dark_gray> <gray>使用 <aqua>/baymcdupe help</aqua> 查看帮助</gray>'
 root-usage:
-  - '<aqua><bold><name></bold></aqua> <white>帮助</white> <gray>(v<version>)</gray>'
+  - '<aqua><bold>BayMcDupe</bold></aqua> <white>帮助</white> <gray>(v<version>)</gray>'
   - '<dark_gray>-</dark_gray> <yellow>/baymcdupe help</yellow> <gray>- 查看帮助</gray>'
   - '<dark_gray>-</dark_gray> <yellow>/dupe [数量]</yellow> <gray>- 复制手持物品</gray>'
   - '<dark_gray>-</dark_gray> <yellow>/baymcdupe dupe [数量]</yellow> <gray>- 复制手持物品</gray>'

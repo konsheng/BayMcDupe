@@ -15,13 +15,16 @@ commands:
     usage: /dupe [数量]
 permissions:
   baymcdupe.dupe:
-    description: 使用物品复制命令
+    description: 使用复制命令
     default: true
-  baymcdupe.bypass.cooldown:
-    description: 绕过物品复制冷却
+  baymcdupe.cooldown:
+    description: 自定义冷却时间
     default: false
+  baymcdupe.bypass.cooldown:
+    description: 绕过冷却时间限制
+    default: op
   baymcdupe.bypass.blacklist:
-    description: 绕过物品黑名单限制
+    description: 绕过黑名单限制
     default: op
   baymcdupe.reload:
     description: 重载插件配置和语言文件
