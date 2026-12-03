@@ -4,7 +4,7 @@ main: com.baymc.dupe.BayMcDupe
 api-version: '26.1.2'
 folia-supported: true
 description: BayMcDupe 是一款适用于无规则服务器的物品复制插件
-author: konsheng
+author: Konsheng
 website: https://github.com/konsheng/BayMcDupe
 commands:
   baymcdupe:

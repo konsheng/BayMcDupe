@@ -1,5 +1,6 @@
 package com.baymc.dupe;
 
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
@@ -35,10 +36,25 @@ public final class BayMcDupe extends JavaPlugin {
             Objects.requireNonNull(getCommand("baymcdupe")).setExecutor(executor);
             Objects.requireNonNull(getCommand("dupe")).setExecutor(executor);
             metrics = new Metrics(this, BSTATS_PLUGIN_ID);
+            printStartupBanner();
         } catch (IllegalArgumentException error) {
-            getLogger().severe("无法加载 BayMcDupe, 复制功能已停用: " + error.getMessage());
+            String diagnostic = "无法加载 BayMcDupe, 复制功能已停用: " + error.getMessage();
+            diagnostic.lines().forEach(getLogger()::severe);
             getServer().getPluginManager().disablePlugin(this);
         }
+    }
+
+    private void printStartupBanner() {
+        var meta = getPluginMeta();
+        var serializer = LegacyComponentSerializer.legacyAmpersand();
+        var border = serializer.deserialize("&8&l&m" + " ".repeat(40) + "&r");
+        var title = serializer.deserialize("&b&l  " + meta.getName() + " &7v" + meta.getVersion() + " &8- &aEnabled");
+        var console = getServer().getConsoleSender();
+        console.sendMessage(border);
+        console.sendMessage(title);
+        console.sendMessage(serializer.deserialize("&7  作者: &f" + String.join(", ", meta.getAuthors())));
+        console.sendMessage(serializer.deserialize("&7  地址: &b" + meta.getWebsite()));
+        console.sendMessage(border);
     }
 
     @Override

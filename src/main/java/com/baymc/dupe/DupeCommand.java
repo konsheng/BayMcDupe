@@ -43,11 +43,11 @@ final class DupeCommand implements TabExecutor {
             return copy(sender, args);
         }
         if (args.length == 0) {
-            sender.sendMessage(active.messages().render("root-hint"));
+            active.messages().send(sender, "root-hint");
             return true;
         }
         if (args.length == 1 && "help".equalsIgnoreCase(args[0])) {
-            sender.sendMessage(active.messages().render("root-usage"));
+            active.messages().send(sender, "root-usage");
             return true;
         }
         return switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -192,7 +192,7 @@ final class DupeCommand implements TabExecutor {
         }
 
         private boolean reply(CommandSender sender, Sound sound, String message, TagResolver... replacements) {
-            sender.sendMessage(messages.render(message, replacements));
+            messages.send(sender, message, replacements);
             if (settings.soundsEnabled() && sender instanceof Player player) {
                 player.playSound(sound);
             }

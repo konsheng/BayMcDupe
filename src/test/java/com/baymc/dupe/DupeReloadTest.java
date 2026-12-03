@@ -1,5 +1,6 @@
 package com.baymc.dupe;
 
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.NamespacedKey;
@@ -50,6 +51,7 @@ class DupeReloadTest {
     private static final Command ROOT = commandNamed("baymcdupe");
     private static final Command DUPE = commandNamed("dupe");
     private final List<Component> replies = new ArrayList<>();
+    private final List<Sound> sounds = new ArrayList<>();
 
     @Test
     void rootAndHelpDisplayTheMessagesConfiguredByTheServer(@TempDir Path folder) throws IOException {
@@ -68,8 +70,36 @@ class DupeReloadTest {
         command.onCommand(viewer, ROOT, "baymcdupe", new String[0]);
         command.onCommand(viewer, ROOT, "baymcdupe", new String[]{"help"});
 
-        var messages = replies.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList();
-        assertEquals(List.of("Hello", "Commands\n\nCustom help\n"), messages);
+        assertEquals(List.of("Hello", "Commands", "", "Custom help", ""), plainLines(replies));
+    }
+
+    @Test
+    void sendsEachHintHelpAndRejectionLineSeparately(@TempDir Path folder) throws IOException {
+        Files.writeString(folder.resolve("config.yml"), "blacklist: []\nsounds:\n  enabled: true\n");
+        Files.writeString(folder.resolve("messages.yml"), "player-only: ['First', 'Second']\n");
+        var config = BayMcDupe.loadCommandConfig(folder.toFile());
+        var command = command(() -> config);
+        var player = sender(Player.class, Set.of());
+
+        command.onCommand(player, ROOT, "baymcdupe", new String[0]);
+        var hint = List.copyOf(replies);
+        assertEquals(2, hint.size());
+        assertTrue(plainLines(hint).stream().noneMatch(line -> line.contains("\n")));
+        replies.clear();
+        command.onCommand(player, ROOT, "baymcdupe", new String[]{"help"});
+        assertEquals(5, replies.size());
+        assertTrue(plainLines(replies).stream().noneMatch(line -> line.contains("\n")));
+        assertTrue(sounds.isEmpty());
+
+        replies.clear();
+        command.onCommand(player, ROOT, "baymcdupe", new String[]{"unknown"});
+        assertEquals(hint, replies);
+        assertEquals(List.of(config.settings().failureSound()), sounds);
+
+        replies.clear();
+        var console = sender(CommandSender.class, Set.of());
+        command.onCommand(console, DUPE, "dupe", new String[0]);
+        assertEquals(List.of("First", "Second"), plainLines(replies));
     }
 
     @Test
@@ -80,13 +110,13 @@ class DupeReloadTest {
         Files.writeString(language, "reload-success: 'before'\n");
         assertEquals(3, BayMcDupe.readYaml(folder.toFile(), "config.yml").config().getInt("max-copies-per-command"));
         var previous = new DupeMessages(BayMcDupe.readYaml(folder.toFile(), "messages.yml").config());
-        assertEquals(Component.text("before"), previous.render("reload-success"));
+        assertEquals(List.of("before"), plainLines(previous.renderLines("reload-success")));
 
         Files.writeString(config, "max-copies-per-command: 5\n");
         Files.writeString(language, "prefix: 'new '\nreload-success: '<prefix>ready'\n");
         assertEquals(5, BayMcDupe.readYaml(folder.toFile(), "config.yml").config().getInt("max-copies-per-command"));
         var updated = new DupeMessages(BayMcDupe.readYaml(folder.toFile(), "messages.yml").config());
-        assertEquals(Component.text("new ready"), updated.render("reload-success").compact());
+        assertEquals(List.of("new ready"), plainLines(updated.renderLines("reload-success")));
     }
 
     @Test
@@ -114,8 +144,8 @@ class DupeReloadTest {
         var loaded = BayMcDupe.loadCommandConfig(folder.toFile());
         assertEquals(3, loaded.settings().maxCopies());
         assertTrue(loaded.settings().blacklist().isEmpty());
-        assertEquals("First\n", PlainTextComponentSerializer.plainText().serialize(loaded.messages().render("root-usage")));
-        assertEquals(Component.text("Only here"), loaded.messages().render("custom-notice").compact());
+        assertEquals(List.of("First", ""), plainLines(loaded.messages().renderLines("root-usage")));
+        assertEquals(List.of("Only here"), plainLines(loaded.messages().renderLines("custom-notice")));
 
         var savedConfig = YamlConfiguration.loadConfiguration(config.toFile());
         assertTrue(savedConfig.isList("blacklist"));
@@ -239,7 +269,7 @@ class DupeReloadTest {
         var attempts = new AtomicInteger();
         var command = command(() -> switch (attempts.incrementAndGet()) {
             case 1 -> config("Old", 8);
-            case 2 -> throw new IllegalArgumentException("bad <red>id</red>");
+            case 2 -> throw new IllegalArgumentException("bad <red>id</red>\n  at line 2");
             case 3 -> config("New", 12);
             default -> throw new AssertionError("Unexpected reload");
         });
@@ -247,7 +277,7 @@ class DupeReloadTest {
         var player = sender(Player.class, Set.of("baymcdupe.dupe"));
 
         assertTrue(command.onCommand(admin, ROOT, "baymcdupe:baymcdupe", new String[]{"reload"}));
-        assertLastReply("Old failed: bad <red>id</red>");
+        assertEquals(List.of("Old failed: bad <red>id</red>", "  at line 2"), plainLines(replies));
         command.onCommand(player, ROOT, "baymcdupe", new String[]{"dupe", "99"});
         assertLastReply("Old max 8");
 
@@ -507,6 +537,10 @@ class DupeReloadTest {
                         replies.add((Component) args[0]);
                         yield null;
                     }
+                    case "playSound" -> {
+                        sounds.add((Sound) args[0]);
+                        yield null;
+                    }
                     default -> throw new AssertionError(method);
                 });
     }
@@ -546,6 +580,10 @@ class DupeReloadTest {
                     case "getMaxStackSize" -> 64;
                     default -> throw new AssertionError(method);
                 });
+    }
+
+    private static List<String> plainLines(List<Component> messages) {
+        return messages.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList();
     }
 
     private void assertLastReply(String expected) {
