@@ -12,12 +12,13 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -30,10 +31,6 @@ public final class BayMcDupe extends JavaPlugin {
     public void onEnable() {
         long startNanos = System.nanoTime();
         try {
-            saveDefaultConfig();
-            if (!new File(getDataFolder(), "messages.yml").exists()) {
-                saveResource("messages.yml", false);
-            }
             auditLog = new BlacklistAuditLog(getDataFolder().toPath(), getLogger());
             TagResolver metadata = pluginTags(getPluginMeta());
             DupeCommand executor = new DupeCommand(new NamespacedKey(this, "next-use"),
@@ -96,11 +93,15 @@ public final class BayMcDupe extends JavaPlugin {
     }
 
     static LoadedYaml readYaml(File folder, String name) {
-        try (var reader = new InputStreamReader(
-                Objects.requireNonNull(BayMcDupe.class.getResourceAsStream("/" + name)), StandardCharsets.UTF_8)) {
+        try (var resource = Objects.requireNonNull(BayMcDupe.class.getResourceAsStream("/" + name))) {
+            String template = new String(resource.readAllBytes(), StandardCharsets.UTF_8);
             var defaults = new YamlConfiguration();
-            defaults.load(reader);
-            Path file = folder.toPath().resolve(name).toRealPath();
+            defaults.loadFromString(template);
+            Path file = folder.toPath().toAbsolutePath().resolve(name);
+            if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+                return new LoadedYaml(file, defaults, null, template);
+            }
+            file = file.toRealPath();
             String original = Files.readString(file);
             var config = new YamlConfiguration();
             config.loadFromString(original);
@@ -108,7 +109,7 @@ public final class BayMcDupe extends JavaPlugin {
             if (changed && !Files.isWritable(file)) {
                 throw new IOException("文件不可写, 无法补齐缺失字段");
             }
-            return new LoadedYaml(file, config, original, changed);
+            return new LoadedYaml(file, config, original, changed ? config.saveToString() : null);
         } catch (IOException | InvalidConfigurationException | RuntimeException ex) {
             throw new IllegalArgumentException(name + ": " + ex.getMessage(), ex);
         }
@@ -134,16 +135,21 @@ public final class BayMcDupe extends JavaPlugin {
         return changed;
     }
 
-    record LoadedYaml(Path file, YamlConfiguration config, String original, boolean changed) {
+    record LoadedYaml(Path file, YamlConfiguration config, String original, String pendingContent) {
         void saveIfChanged() {
-            if (!changed) {
+            if (pendingContent == null) {
                 return;
             }
             try {
+                if (original == null) {
+                    Files.createDirectories(file.getParent());
+                    Files.writeString(file, pendingContent, StandardOpenOption.CREATE_NEW);
+                    return;
+                }
                 Path temp = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
                 try {
                     Files.copy(file, temp, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
-                    config.save(temp.toFile());
+                    Files.writeString(temp, pendingContent);
                     if (!original.equals(Files.readString(file))) {
                         throw new IOException("文件已被修改, 请重新加载");
                     }

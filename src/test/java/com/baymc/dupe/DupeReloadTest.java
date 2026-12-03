@@ -25,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -256,6 +257,10 @@ class DupeReloadTest {
             assertArrayEquals(configBefore, Files.readAllBytes(config));
             assertEquals(invalid, Files.readString(language));
         }
+
+        Files.delete(config);
+        assertThrows(IllegalArgumentException.class, () -> BayMcDupe.loadCommandConfig(folder.toFile()));
+        assertFalse(Files.exists(config));
     }
 
     @Test
@@ -288,11 +293,58 @@ class DupeReloadTest {
     }
 
     @Test
-    void reportsInvalidOrMissingFilesByName(@TempDir Path folder) throws IOException {
+    void reportsInvalidYamlAndDirectoriesByName(@TempDir Path folder) throws IOException {
         Files.writeString(folder.resolve("config.yml"), "blacklist: [\n");
+        Files.createDirectory(folder.resolve("messages.yml"));
         for (String name : List.of("config.yml", "messages.yml")) {
             var error = assertThrows(IllegalArgumentException.class, () -> BayMcDupe.readYaml(folder.toFile(), name));
             assertTrue(error.getMessage().contains(name));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"config.yml", "messages.yml"})
+    void missingFileIsSavedFromTheBundledBytes(String name, @TempDir Path folder) throws IOException {
+        Path data = folder.resolve("BayMcDupe");
+        Path file = data.resolve(name);
+        var pending = BayMcDupe.readYaml(data.toFile(), name);
+        assertFalse(Files.exists(file));
+        pending.saveIfChanged();
+        try (var template = BayMcDupe.class.getResourceAsStream("/" + name)) {
+            assertArrayEquals(template.readAllBytes(), Files.readAllBytes(file));
+        }
+    }
+
+    @Test
+    void missingFileCreatedDuringReloadIsPreserved(@TempDir Path folder) throws IOException {
+        Path language = folder.resolve("messages.yml");
+        var pending = BayMcDupe.readYaml(folder.toFile(), "messages.yml");
+        String custom = "reload-success: 'Local change'\n";
+        Files.writeString(language, custom);
+
+        assertThrows(IllegalArgumentException.class, pending::saveIfChanged);
+        assertEquals(custom, Files.readString(language));
+    }
+
+    @Test
+    void reloadRestoresDeletedLanguageAndUsesItsMessages(@TempDir Path folder) throws IOException {
+        Path config = folder.resolve("config.yml");
+        Path language = folder.resolve("messages.yml");
+        Files.writeString(config, "blacklist: []\nmax-copies-per-command: 3\n");
+        Files.writeString(language, "player-only: 'Custom'\n");
+        var command = command(() -> BayMcDupe.loadCommandConfig(folder.toFile()));
+        var admin = sender(ConsoleCommandSender.class, Set.of("baymcdupe.reload"));
+        byte[] originalConfig = Files.readAllBytes(config);
+        command.onCommand(admin, DUPE, "dupe", new String[0]);
+        Files.delete(language);
+        command.onCommand(admin, ROOT, "baymcdupe", new String[]{"reload"});
+        command.onCommand(admin, DUPE, "dupe", new String[0]);
+
+        assertEquals(List.of("Custom", "BayMcDupe » 已重载配置和语言文件", "BayMcDupe » 只有玩家可以使用此命令"),
+                plainLines(replies));
+        assertArrayEquals(originalConfig, Files.readAllBytes(config));
+        try (var template = BayMcDupe.class.getResourceAsStream("/messages.yml")) {
+            assertArrayEquals(template.readAllBytes(), Files.readAllBytes(language));
         }
     }
 
