@@ -173,7 +173,7 @@ final class DupeCommand implements TabExecutor {
         if ("help".startsWith(prefix)) {
             suggestions.add("help");
         }
-        if ("dupe".startsWith(prefix) && sender instanceof Player && sender.hasPermission(DUPE_PERMISSION)) {
+        if ("dupe".startsWith(prefix) && sender.hasPermission(DUPE_PERMISSION)) {
             suggestions.add("dupe");
         }
         if ("reload".startsWith(prefix) && sender.hasPermission(RELOAD_PERMISSION)) {

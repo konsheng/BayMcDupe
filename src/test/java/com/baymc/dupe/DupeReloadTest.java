@@ -7,6 +7,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -487,7 +488,7 @@ class DupeReloadTest {
     @Test
     void onlyRootSuggestsSubcommandsWithTheSendersPermission() {
         var command = command(() -> config("Current", 8));
-        var admin = sender(CommandSender.class, Set.of("baymcdupe.reload"));
+        var admin = sender(ConsoleCommandSender.class, Set.of("baymcdupe.reload"));
         var user = sender(Player.class, Set.of("baymcdupe.dupe"));
         var viewer = sender(Player.class, Set.of());
 
@@ -501,6 +502,18 @@ class DupeReloadTest {
         assertEquals(List.of(), command.onTabComplete(admin, ROOT, "baymcdupe", new String[]{"reload", ""}));
         assertEquals(List.of(), command.onTabComplete(admin, DUPE, "baymcdupe:dupe", new String[]{""}));
         assertEquals(List.of(), command.onTabComplete(admin, DUPE, "dupe", new String[]{"re"}));
+    }
+
+    @Test
+    void consoleCanCompleteDupeButOnlyPlayersCanExecuteIt() {
+        var command = command(() -> config("Current", 8));
+        var console = sender(ConsoleCommandSender.class, Set.of("baymcdupe.dupe", "baymcdupe.reload"));
+
+        assertEquals(List.of("help", "dupe", "reload"),
+                command.onTabComplete(console, ROOT, "baymcdupe", new String[]{""}));
+        assertEquals(List.of("dupe"), command.onTabComplete(console, ROOT, "baymcdupe", new String[]{"Du"}));
+        assertTrue(command.onCommand(console, ROOT, "baymcdupe", new String[]{"dupe"}));
+        assertLastReply("Current player only");
     }
 
     private static DupeCommand command(Supplier<DupeCommand.Config> loader) {
