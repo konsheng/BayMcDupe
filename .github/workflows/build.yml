@@ -45,7 +45,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: ${{ github.event_name == 'workflow_dispatch' && '重新发布当前版本' || '发布新版本' }}
+    name: 发布 v${{ needs.build.outputs.version }}
     needs: build
     runs-on: ubuntu-latest
     concurrency:
@@ -76,19 +76,22 @@ jobs:
         run: |
           tag="v$VERSION"
           tag_ref="refs/tags/$tag"
-          state=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -f tag="$tag" \
-            -f query='query($owner: String!, $repo: String!, $tag: String!) {
-              repository(owner: $owner, name: $repo) { release(tagName: $tag) { isDraft } }
-            }' --jq '.data.repository.release | if . == null then "missing" elif .isDraft then "draft" else "published" end')
-          if [[ "$GITHUB_EVENT_NAME" == push && "$state" != missing ]]; then
-            echo "$tag 已有发布记录，本次构建的 JAR 可在 Actions 下载。要覆盖或发布草稿，请手动运行此工作流。"
+          git fetch --quiet --no-tags origin refs/heads/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "本次提交已不在 main 的历史中，跳过发布"
             exit 0
           fi
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            current_main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
-            if [[ "$current_main" != "$GITHUB_SHA" ]]; then
-              echo "::error::main 已有新提交，请在 main 上重新运行工作流"
-              exit 1
+
+          old_tag=$(git rev-parse --verify --quiet "$tag_ref" || true)
+          tag_commit=""
+          if [[ -n "$old_tag" ]]; then
+            tag_commit=$(git rev-parse "$tag_ref^{commit}")
+            # 同版本的构建可能乱序完成，已发布更新的 main 提交时保留它
+            if [[ "$tag_commit" != "$GITHUB_SHA" ]] &&
+               git merge-base --is-ancestor "$GITHUB_SHA" "$tag_commit" &&
+               git merge-base --is-ancestor "$tag_commit" FETCH_HEAD; then
+              echo "$tag 已指向 main 上更新的提交，跳过本次发布"
+              exit 0
             fi
           fi
 
@@ -101,20 +104,17 @@ jobs:
           git log -1 --format='## 提交信息%n%n%s' HEAD > "$notes"
           git log -1 --format='%b' HEAD |
             sed -E '/^([[:space:]]|$|[-*+] |[0-9]+[.)] )/!s/^/- /' >> "$notes"
-          old_tag=$(git rev-parse --verify --quiet "$tag_ref" || true)
-          if [[ -z "$old_tag" ]]; then
-            git push origin "$GITHUB_SHA:$tag_ref"
-          elif [[ "$(git rev-parse "$tag_ref^{commit}")" != "$GITHUB_SHA" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
-              echo "::error::标签 $tag 已指向其他提交，请核对版本后手动运行工作流"
-              exit 1
-            fi
+          has_release=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -f tag="$tag" \
+            -f query='query($owner: String!, $repo: String!, $tag: String!) {
+              repository(owner: $owner, name: $repo) { release(tagName: $tag) { id } }
+            }' --jq '.data.repository.release != null')
+          if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
             git push "--force-with-lease=$tag_ref:$old_tag" origin "$GITHUB_SHA:$tag_ref"
           fi
 
-          if [[ "$state" == missing ]]; then
-            gh release create "$tag" "$jar" --verify-tag --notes-file "$notes"
-          else
+          if [[ "$has_release" == true ]]; then
             gh release upload "$tag" "$jar" --clobber
             gh release edit "$tag" --notes-file "$notes" --draft=false
+          else
+            gh release create "$tag" "$jar" --verify-tag --notes-file "$notes"
           fi
