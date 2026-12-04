@@ -3,7 +3,7 @@ name: 构建与发布
 on:
   push:
     branches: [main]
-    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,8 +11,10 @@ permissions:
 jobs:
   build:
     name: 构建插件
-    if: ${{ !github.event.deleted }}
+    if: github.ref == 'refs/heads/main' && !github.event.deleted
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: 检出源码
         uses: actions/checkout@v6
@@ -27,66 +29,92 @@ jobs:
       - name: 构建并运行测试
         run: ./gradlew build
 
+      - name: 读取插件版本
+        id: version
+        shell: bash
+        run: |
+          version=$(./gradlew --quiet --console=plain printVersion)
+          git check-ref-format "refs/tags/v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: 上传构建产物
         uses: actions/upload-artifact@v7
         with:
-          path: build/libs/*.jar
+          path: build/libs/BayMcDupe-${{ steps.version.outputs.version }}.jar
           archive: false
           if-no-files-found: error
 
   release:
-    name: 发布版本
+    name: ${{ github.event_name == 'workflow_dispatch' && '重新发布当前版本' || '发布新版本' }}
     needs: build
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     concurrency:
-      group: release-${{ github.ref }}
+      group: release-v${{ needs.build.outputs.version }}
       queue: max
     permissions:
       contents: write
     steps:
-      - name: 检出发布标签对应的提交
+      - name: 检出构建提交和版本标签
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
 
       - name: 下载待发布的插件包
         uses: actions/download-artifact@v8
         with:
-          pattern: '*.jar'
+          name: BayMcDupe-${{ needs.build.outputs.version }}.jar
           path: dist
-          merge-multiple: true
           skip-decompress: true
 
       - name: 创建或更新发布版本
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
         shell: bash
         run: |
-          # 同名标签可能在构建期间被移到另一个提交
-          git fetch --quiet --no-tags --depth=1 origin "$GITHUB_REF"
-          if [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" != "$(git rev-parse HEAD)" ]]; then
-            echo "标签 $GITHUB_REF_NAME 已指向其他提交，跳过本次发布"
+          tag="v$VERSION"
+          tag_ref="refs/tags/$tag"
+          state=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -f tag="$tag" \
+            -f query='query($owner: String!, $repo: String!, $tag: String!) {
+              repository(owner: $owner, name: $repo) { release(tagName: $tag) { isDraft } }
+            }' --jq '.data.repository.release | if . == null then "missing" elif .isDraft then "draft" else "published" end')
+          if [[ "$GITHUB_EVENT_NAME" == push && "$state" != missing ]]; then
+            echo "$tag 已有发布记录，本次构建的 JAR 可在 Actions 下载。要覆盖或发布草稿，请手动运行此工作流。"
             exit 0
           fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            current_main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+            if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+              echo "::error::main 已有新提交，请在 main 上重新运行工作流"
+              exit 1
+            fi
+          fi
 
-          jar="dist/BayMcDupe-${GITHUB_REF_NAME#v}.jar"
+          jar="dist/BayMcDupe-$VERSION.jar"
           if [[ ! -f "$jar" ]]; then
-            echo "::error::找不到标签 $GITHUB_REF_NAME 对应的插件包 $jar，请检查 Gradle 项目版本是否与标签一致"
+            echo "::error::找不到版本 $VERSION 对应的插件包 $jar"
             exit 1
           fi
           notes="$RUNNER_TEMP/release-notes.md"
           git log -1 --format='## 提交信息%n%n%s' HEAD > "$notes"
           git log -1 --format='%b' HEAD |
             sed -E '/^([[:space:]]|$|[-*+] |[0-9]+[.)] )/!s/^/- /' >> "$notes"
-          has_release=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -f tag="$GITHUB_REF_NAME" \
-            -f query='query($owner: String!, $repo: String!, $tag: String!) {
-              repository(owner: $owner, name: $repo) { release(tagName: $tag) { id } }
-            }' --jq '.data.repository.release != null')
-          if [[ "$has_release" == true ]]; then
-            gh release upload "$GITHUB_REF_NAME" "$jar" --clobber
-            gh release edit "$GITHUB_REF_NAME" --notes-file "$notes" --draft=false
+          old_tag=$(git rev-parse --verify --quiet "$tag_ref" || true)
+          if [[ -z "$old_tag" ]]; then
+            git push origin "$GITHUB_SHA:$tag_ref"
+          elif [[ "$(git rev-parse "$tag_ref^{commit}")" != "$GITHUB_SHA" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+              echo "::error::标签 $tag 已指向其他提交，请核对版本后手动运行工作流"
+              exit 1
+            fi
+            git push "--force-with-lease=$tag_ref:$old_tag" origin "$GITHUB_SHA:$tag_ref"
+          fi
+
+          if [[ "$state" == missing ]]; then
+            gh release create "$tag" "$jar" --verify-tag --notes-file "$notes"
           else
-            gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --notes-file "$notes"
+            gh release upload "$tag" "$jar" --clobber
+            gh release edit "$tag" --notes-file "$notes" --draft=false
           fi
