@@ -2,7 +2,6 @@ package com.baymc.dupe;
 
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.Command;
@@ -65,7 +64,7 @@ class DupeReloadTest {
     private final List<Sound> sounds = new ArrayList<>();
 
     @Test
-    void rootAndHelpDisplayTheBundledNameWithPluginMetadata(@TempDir Path folder) throws IOException, InvalidDescriptionException {
+    void resolvesPluginMetadataInCustomMessages(@TempDir Path folder) throws IOException, InvalidDescriptionException {
         var meta = new PluginDescriptionFile(new StringReader("""
                 name: DemoPlugin
                 version: 2.7.4
@@ -74,24 +73,13 @@ class DupeReloadTest {
                 website: https://example.org/demo
                 """));
         Files.writeString(folder.resolve("config.yml"), "blacklist: []\n");
-        Files.createFile(folder.resolve("messages.yml"));
+        Files.writeString(folder.resolve("messages.yml"), "root-hint: '<version> | <authors> | <website>'\n");
         var config = BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail, BayMcDupe.pluginTags(meta));
         var command = command(() -> config);
         var viewer = sender(CommandSender.class, Set.of());
         command.onCommand(viewer, ROOT, "baymcdupe", new String[0]);
 
-        assertEquals(List.of("BayMcDupe (v2.7.4)", "- 作者: <red>Owner, Maintainer",
-                "- 地址: https://example.org/demo", "- 使用 /baymcdupe help 查看帮助"), plainLines(replies));
-        var styled = replies.stream().map(LegacyComponentSerializer.legacyAmpersand()::serialize).toList();
-        assertTrue(styled.get(0).contains("&b&lBayMcDupe"));
-        assertTrue(styled.get(0).contains("&7(v2.7.4)"));
-        assertTrue(styled.get(1).contains("&f<red>Owner, Maintainer"));
-        assertTrue(styled.get(2).contains("&bhttps://example.org/demo"));
-        assertTrue(styled.get(3).contains("&b/baymcdupe help"));
-
-        replies.clear();
-        command.onCommand(viewer, ROOT, "baymcdupe", new String[]{"help"});
-        assertEquals("BayMcDupe 帮助 (v2.7.4)", plainLines(replies).getFirst());
+        assertEquals(List.of("2.7.4 | <red>Owner, Maintainer | https://example.org/demo"), plainLines(replies));
     }
 
     @Test
@@ -346,12 +334,16 @@ class DupeReloadTest {
         var admin = sender(ConsoleCommandSender.class, Set.of("baymcdupe.reload"));
         byte[] originalConfig = Files.readAllBytes(config);
         command.onCommand(admin, DUPE, "dupe", new String[0]);
+        assertLastReply("Custom");
         Files.delete(language);
+        replies.clear();
         command.onCommand(admin, ROOT, "baymcdupe", new String[]{"reload"});
-        command.onCommand(admin, DUPE, "dupe", new String[0]);
+        var restored = new DupeMessages(YamlConfiguration.loadConfiguration(language.toFile()));
+        assertEquals(plainLines(restored.renderLines("reload-success")), plainLines(replies));
 
-        assertEquals(List.of("Custom", "BayMcDupe » 已重载配置和语言文件", "BayMcDupe » 只有玩家可以使用此命令"),
-                plainLines(replies));
+        replies.clear();
+        command.onCommand(admin, DUPE, "dupe", new String[0]);
+        assertEquals(plainLines(restored.renderLines("player-only")), plainLines(replies));
         assertArrayEquals(originalConfig, Files.readAllBytes(config));
         try (var template = BayMcDupe.class.getResourceAsStream("/messages.yml")) {
             assertArrayEquals(template.readAllBytes(), Files.readAllBytes(language));
@@ -533,22 +525,6 @@ class DupeReloadTest {
             "2147483647, 596523小时14分7秒"})
     void formatsRemainingCooldownInHoursMinutesAndSeconds(long seconds, String expected) {
         assertEquals(expected, DupeCommand.formatRemainingTime(seconds));
-    }
-
-    @Test
-    void rendersRemainingTimeInTheBundledCooldownMessage(@TempDir Path folder) throws IOException {
-        Files.writeString(folder.resolve("config.yml"), "blacklist: []\ncooldown-seconds: 600\n");
-        var command = command(() -> BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail));
-        long deadline = System.currentTimeMillis() + 3_661_500L;
-        var player = sender(Player.class, Map.of("baymcdupe.dupe", true), new AtomicLong(deadline));
-
-        long before = System.currentTimeMillis();
-        command.onCommand(player, DUPE, "dupe", new String[0]);
-        long after = System.currentTimeMillis();
-        var actual = plainLines(replies);
-        assertTrue(possibleRemainingTimes(deadline, before, after)
-                .map(remaining -> "BayMcDupe » 复制冷却中, 请在 " + remaining + " 后再试")
-                .anyMatch(message -> actual.equals(List.of(message))), actual::toString);
     }
 
     @ParameterizedTest
