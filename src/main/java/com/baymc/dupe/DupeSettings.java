@@ -10,13 +10,15 @@ import org.bukkit.configuration.ConfigurationSection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 record DupeSettings(int maxCopies, int cooldownSeconds, Set<NamespacedKey> blacklist,
                     boolean soundsEnabled, Sound successSound, Sound failureSound) {
-    static DupeSettings load(ConfigurationSection config) {
+    static DupeSettings load(ConfigurationSection config, Consumer<String> warn) {
         int maxCopies = readInteger(config, "max-copies-per-command", 1);
         int cooldown = readInteger(config, "cooldown-seconds", 0);
-        Set<NamespacedKey> blacklist = readBlacklist(config);
+        Set<NamespacedKey> blacklist = readBlacklist(config, warn);
         if (!config.isBoolean("sounds.enabled")) {
             throw new IllegalArgumentException("sounds.enabled 必须为 true 或 false");
         }
@@ -24,7 +26,7 @@ record DupeSettings(int maxCopies, int cooldownSeconds, Set<NamespacedKey> black
                 readSound(config, "sounds.success"), readSound(config, "sounds.failure"));
     }
 
-    private static Set<NamespacedKey> readBlacklist(ConfigurationSection config) {
+    private static Set<NamespacedKey> readBlacklist(ConfigurationSection config, Consumer<String> warn) {
         if (!(config.get("blacklist") instanceof List<?> entries)) {
             throw new IllegalArgumentException("blacklist 必须是物品 ID 列表");
         }
@@ -32,15 +34,32 @@ record DupeSettings(int maxCopies, int cooldownSeconds, Set<NamespacedKey> black
             return Set.of();
         }
         var items = RegistryAccess.registryAccess().getRegistry(RegistryKey.ITEM);
+        return parseBlacklist(entries, key -> items.get(key) != null, warn);
+    }
+
+    static Set<NamespacedKey> parseBlacklist(List<?> entries, Predicate<NamespacedKey> registered, Consumer<String> warn) {
         Set<NamespacedKey> blacklist = new HashSet<>();
         for (Object entry : entries) {
-            NamespacedKey key = entry instanceof String id ? NamespacedKey.fromString(id) : null;
-            if (key == null || items.get(key) == null) {
-                throw new IllegalArgumentException("blacklist 包含无效物品 ID: " + entry);
+            NamespacedKey key = parseItemKey(entry);
+            if (key == null || !registered.test(key)) {
+                warn.accept("config.yml: 已跳过 blacklist 中的无效物品 ID: " + entry);
+                continue;
             }
             blacklist.add(key);
         }
         return Set.copyOf(blacklist);
+    }
+
+    private static NamespacedKey parseItemKey(Object entry) {
+        if (!(entry instanceof String id)) {
+            return null;
+        }
+        try {
+            return NamespacedKey.fromString(id);
+        } catch (IllegalArgumentException invalidId) {
+            // 省略命名空间的 ID 补全后可能超过长度上限
+            return null;
+        }
     }
 
     private static int readInteger(ConfigurationSection config, String path, int minimum) {

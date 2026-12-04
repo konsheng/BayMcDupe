@@ -1,4 +1,4 @@
-prefix: '<aqua>BayMcDupe</aqua> <#78909C>»</#78909C> '
+prefix: '<gradient:#495aff:#0acffe><bold>BayMcDupe</bold></gradient> <gray>»</gray> '
 
 root-hint:
   - '<aqua><bold>BayMcDupe</bold></aqua> <gray>(v<version>)</gray>'

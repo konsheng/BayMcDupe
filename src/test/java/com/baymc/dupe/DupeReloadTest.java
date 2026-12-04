@@ -17,6 +17,7 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.InvalidDescriptionException;
 import org.bukkit.plugin.PluginDescriptionFile;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -74,7 +75,7 @@ class DupeReloadTest {
                 """));
         Files.writeString(folder.resolve("config.yml"), "blacklist: []\n");
         Files.createFile(folder.resolve("messages.yml"));
-        var config = BayMcDupe.loadCommandConfig(folder.toFile(), BayMcDupe.pluginTags(meta));
+        var config = BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail, BayMcDupe.pluginTags(meta));
         var command = command(() -> config);
         var viewer = sender(CommandSender.class, Set.of());
         command.onCommand(viewer, ROOT, "baymcdupe", new String[0]);
@@ -121,7 +122,7 @@ class DupeReloadTest {
                 root-usage: ['Help', 'Copy', 'Reload']
                 player-only: ['First', 'Second']
                 """);
-        var config = BayMcDupe.loadCommandConfig(folder.toFile());
+        var config = BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail);
         var command = command(() -> config);
         var player = sender(Player.class, Set.of());
 
@@ -183,7 +184,7 @@ class DupeReloadTest {
                 custom-notice: 'Only here'
                 """);
 
-        var loaded = BayMcDupe.loadCommandConfig(folder.toFile());
+        var loaded = BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail);
         assertEquals(3, loaded.settings().maxCopies());
         assertTrue(loaded.settings().blacklist().isEmpty());
         assertEquals(List.of("First", ""), plainLines(loaded.messages().renderLines("root-usage")));
@@ -209,7 +210,7 @@ class DupeReloadTest {
 
         byte[] configOnce = Files.readAllBytes(config);
         byte[] languageOnce = Files.readAllBytes(language);
-        BayMcDupe.loadCommandConfig(folder.toFile());
+        BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail);
         assertArrayEquals(configOnce, Files.readAllBytes(config));
         assertArrayEquals(languageOnce, Files.readAllBytes(language));
     }
@@ -243,12 +244,12 @@ class DupeReloadTest {
                 """);
         Files.createFile(language);
 
-        var loaded = BayMcDupe.loadCommandConfig(folder.toFile());
+        var loaded = BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail);
         assertEquals(6, loaded.settings().maxCopies());
         assertFalse(loaded.settings().soundsEnabled());
         assertEquals("custom:kept", loaded.settings().successSound().name().asString());
         byte[] first = Files.readAllBytes(config);
-        BayMcDupe.loadCommandConfig(folder.toFile());
+        BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail);
         assertArrayEquals(first, Files.readAllBytes(config));
     }
 
@@ -261,14 +262,14 @@ class DupeReloadTest {
 
         for (String invalid : List.of("root-hint: [\n", "root-hint:\n  <<: 3\n")) {
             Files.writeString(language, invalid);
-            var error = assertThrows(IllegalArgumentException.class, () -> BayMcDupe.loadCommandConfig(folder.toFile()));
+            var error = assertThrows(IllegalArgumentException.class, () -> BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail));
             assertTrue(error.getMessage().contains("messages.yml"));
             assertArrayEquals(configBefore, Files.readAllBytes(config));
             assertEquals(invalid, Files.readString(language));
         }
 
         Files.delete(config);
-        assertThrows(IllegalArgumentException.class, () -> BayMcDupe.loadCommandConfig(folder.toFile()));
+        assertThrows(IllegalArgumentException.class, () -> BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail));
         assertFalse(Files.exists(config));
     }
 
@@ -281,7 +282,7 @@ class DupeReloadTest {
         Files.writeString(language, "prefix: ''\n");
         Files.setAttribute(language, "dos:readonly", true);
         try {
-            var error = assertThrows(IllegalArgumentException.class, () -> BayMcDupe.loadCommandConfig(folder.toFile()));
+            var error = assertThrows(IllegalArgumentException.class, () -> BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail));
             assertTrue(error.getMessage().contains("messages.yml"));
             try (var files = Files.list(folder)) {
                 assertEquals(Set.of(config, language), Set.copyOf(files.toList()));
@@ -290,11 +291,11 @@ class DupeReloadTest {
         } finally {
             Files.setAttribute(language, "dos:readonly", false);
         }
-        BayMcDupe.loadCommandConfig(folder.toFile());
+        BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail);
         byte[] complete = Files.readAllBytes(language);
         Files.setAttribute(language, "dos:readonly", true);
         try {
-            BayMcDupe.loadCommandConfig(folder.toFile());
+            BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail);
             assertArrayEquals(complete, Files.readAllBytes(language));
         } finally {
             Files.setAttribute(language, "dos:readonly", false);
@@ -341,7 +342,7 @@ class DupeReloadTest {
         Path language = folder.resolve("messages.yml");
         Files.writeString(config, "blacklist: []\nmax-copies-per-command: 3\n");
         Files.writeString(language, "player-only: 'Custom'\n");
-        var command = command(() -> BayMcDupe.loadCommandConfig(folder.toFile()));
+        var command = command(() -> BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail));
         var admin = sender(ConsoleCommandSender.class, Set.of("baymcdupe.reload"));
         byte[] originalConfig = Files.readAllBytes(config);
         command.onCommand(admin, DUPE, "dupe", new String[0]);
@@ -537,7 +538,7 @@ class DupeReloadTest {
     @Test
     void rendersRemainingTimeInTheBundledCooldownMessage(@TempDir Path folder) throws IOException {
         Files.writeString(folder.resolve("config.yml"), "blacklist: []\ncooldown-seconds: 600\n");
-        var command = command(() -> BayMcDupe.loadCommandConfig(folder.toFile()));
+        var command = command(() -> BayMcDupe.loadCommandConfig(folder.toFile(), Assertions::fail));
         long deadline = System.currentTimeMillis() + 3_661_500L;
         var player = sender(Player.class, Map.of("baymcdupe.dupe", true), new AtomicLong(deadline));
 

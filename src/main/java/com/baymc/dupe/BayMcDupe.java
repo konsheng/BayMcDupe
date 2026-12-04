@@ -21,6 +21,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public final class BayMcDupe extends JavaPlugin {
     private static final int BSTATS_PLUGIN_ID = 35828;
@@ -34,7 +35,7 @@ public final class BayMcDupe extends JavaPlugin {
             auditLog = new BlacklistAuditLog(getDataFolder().toPath(), getLogger());
             TagResolver metadata = pluginTags(getPluginMeta());
             DupeCommand executor = new DupeCommand(new NamespacedKey(this, "next-use"),
-                    () -> loadCommandConfig(getDataFolder(), metadata), auditLog::record);
+                    () -> loadCommandConfig(getDataFolder(), getLogger()::warning, metadata), auditLog::record);
             Objects.requireNonNull(getCommand("baymcdupe")).setExecutor(executor);
             Objects.requireNonNull(getCommand("dupe")).setExecutor(executor);
             metrics = new Metrics(this, BSTATS_PLUGIN_ID);
@@ -77,12 +78,12 @@ public final class BayMcDupe extends JavaPlugin {
         }
     }
 
-    static DupeCommand.Config loadCommandConfig(File folder, TagResolver... metadata) {
+    static DupeCommand.Config loadCommandConfig(File folder, Consumer<String> warn, TagResolver... metadata) {
         var config = readYaml(folder, "config.yml");
         var language = readYaml(folder, "messages.yml");
         DupeSettings settings;
         try {
-            settings = DupeSettings.load(config.config());
+            settings = DupeSettings.load(config.config(), warn);
         } catch (IllegalArgumentException invalid) {
             throw new IllegalArgumentException("config.yml: " + invalid.getMessage(), invalid);
         }
