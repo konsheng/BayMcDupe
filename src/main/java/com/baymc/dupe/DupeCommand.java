@@ -113,7 +113,7 @@ final class DupeCommand implements TabExecutor {
 
         int cooldownSeconds = applyCooldown ? cooldownSeconds(player, settings.cooldownSeconds()) : 0;
         long requested = (long) copies * snapshot.getAmount();
-        long added = InventoryDelivery.give(inventory, snapshot, copies);
+        long added = InventoryDelivery.give(inventory, snapshot, requested);
         if (added == 0) {
             return config.reject(player, "hotbar-full");
         }

@@ -5,78 +5,84 @@ import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class InventoryDeliveryTest {
-    private final ItemStack[] slots = new ItemStack[9];
-    private final PlayerInventory inventory = (PlayerInventory) Proxy.newProxyInstance(
-        PlayerInventory.class.getClassLoader(), new Class<?>[]{PlayerInventory.class},
-        (proxy, method, args) -> switch (method.getName()) {
-            case "getItem" -> slots[(int) args[0]];
-            case "setItem" -> slots[(int) args[0]] = (ItemStack) args[1];
-            case "getMaxStackSize" -> 64;
-            default -> throw new AssertionError(method);
+    @Test
+    void offersIndependentStacksToTheServerAndPreservesTheSnapshot() {
+        Stack original = new Stack("named pearl", 6, 16);
+        var amounts = new ArrayList<Integer>();
+        var inventory = inventoryAdding(item -> {
+            assertNotSame(original, item);
+            assertTrue(original.isSimilar(item));
+            amounts.add(item.getAmount());
+            item.setAmount(0);
+            return null;
         });
 
-    @Test
-    void fillsMatchingHotbarStacksBeforeEmptyHotbarSlots() {
-        Stack original = new Stack("stone", 32, 64);
-        slots[4] = original;
+        assertEquals(36, InventoryDelivery.give(inventory, original, 36));
+        assertEquals(List.of(16, 16, 4), amounts);
+        assertEquals(6, original.getAmount());
+    }
 
-        assertEquals(96, InventoryDelivery.give(inventory, original, 3));
-        assertEquals(64, slots[4].getAmount());
-        assertEquals(64, slots[0].getAmount());
-        assertNull(slots[1]);
+    @Test
+    void stopsAtFirstLeftoverEvenWhenTheRequestExceedsAnInteger() {
+        Stack original = new Stack("stone", 32, 64);
+        var amounts = new ArrayList<Integer>();
+        var inventory = inventoryAdding(item -> {
+            amounts.add(item.getAmount());
+            assertTrue(amounts.size() <= 2);
+            return amounts.size() == 1 ? null : item.asQuantity(12);
+        });
+
+        long requested = (long) Integer.MAX_VALUE * original.getAmount();
+        assertEquals(116, InventoryDelivery.give(inventory, original, requested));
+        assertEquals(List.of(64, 64), amounts);
         assertEquals(32, original.getAmount());
     }
 
     @Test
-    void mergesOnlyMatchingStacksAndHonoursItemStackLimit() {
-        Stack original = new Stack("named pearl", 6, 16);
-        slots[3] = original;
-        slots[5] = new Stack("plain pearl", 2, 16);
-        slots[7] = original.asQuantity(12);
-
-        assertEquals(36, InventoryDelivery.give(inventory, original, 6));
-        assertEquals(16, slots[3].getAmount());
-        assertEquals(16, slots[7].getAmount());
-        assertEquals(2, slots[5].getAmount());
-        assertEquals(16, slots[0].getAmount());
-        assertEquals(6, slots[1].getAmount());
-        assertTrue(original.isSimilar(slots[1]));
-    }
-
-    @Test
-    void discardsPartialAndCompleteOverflowWhenHotbarFillsUp() {
+    void fullInventoryAcceptsNothing() {
         Stack original = new Stack("stone", 32, 64);
-        Arrays.fill(slots, new Stack("dirt", 64, 64));
-        slots[8] = original;
-
-        assertEquals(32, InventoryDelivery.give(inventory, original, 8));
-        assertEquals(64, slots[8].getAmount());
-        assertEquals(0, InventoryDelivery.give(inventory, original, 1));
-        assertEquals(64, slots[8].getAmount());
-        assertEquals(32, original.getAmount());
+        assertEquals(0, InventoryDelivery.give(inventoryAdding(item -> item), original, 32));
     }
 
     @Test
-    void fillsUnstackableItemsAsIndependentClones() {
+    void offersEachUnstackableItemAsADistinctCopy() {
         Stack original = new Stack("damaged sword", 1, 1);
-        slots[0] = original;
+        var received = new ArrayList<ItemStack>();
+        var inventory = inventoryAdding(item -> {
+            received.add(item);
+            return null;
+        });
         assertEquals(2, InventoryDelivery.give(inventory, original, 2));
-        assertNotSame(original, slots[1]);
-        assertNotSame(slots[1], slots[2]);
-        assertTrue(original.isSimilar(slots[2]));
-        assertEquals(1, slots[2].getAmount());
+        assertEquals(2, received.size());
+        assertNotSame(received.getFirst(), received.getLast());
+        for (ItemStack item : received) {
+            assertNotSame(original, item);
+            assertTrue(original.isSimilar(item));
+            assertEquals(1, item.getAmount());
+        }
     }
 
-    @Test
-    void handlesLargeRequestsWithinHotbarCapacity() {
-        Stack original = new Stack("stone", 64, 64);
-        slots[0] = original;
-        assertEquals(8 * 64, InventoryDelivery.give(inventory, original, Integer.MAX_VALUE));
+    private static PlayerInventory inventoryAdding(Function<ItemStack, ItemStack> add) {
+        return (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
+                new Class<?>[]{PlayerInventory.class}, (proxy, method, args) -> {
+                    assertEquals("addItem", method.getName());
+                    ItemStack[] items = (ItemStack[]) args[0];
+                    assertEquals(1, items.length);
+                    var leftovers = new HashMap<Integer, ItemStack>();
+                    ItemStack remaining = add.apply(items[0]);
+                    if (remaining != null) {
+                        leftovers.put(0, remaining);
+                    }
+                    return leftovers;
+                });
     }
 
     private static final class Stack extends ItemStack {

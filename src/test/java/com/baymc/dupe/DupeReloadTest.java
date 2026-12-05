@@ -36,6 +36,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -57,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DupeReloadTest {
+    private static final int STORAGE_SLOTS = 36;
     private static final NamespacedKey NEXT_USE = new NamespacedKey("baymcdupe", "next-use");
     private static final Command ROOT = commandNamed("baymcdupe");
     private static final Command DUPE = commandNamed("dupe");
@@ -467,17 +469,21 @@ class DupeReloadTest {
         var nextUse = new AtomicLong();
         var permissions = Map.of("baymcdupe.dupe", true, "baymcdupe.bypass.blacklist", true);
         var player = (Player) sender(Player.class, permissions, nextUse);
+        var inventory = player.getInventory();
+        for (int slot = 1; slot < 9; slot++) {
+            inventory.setItem(slot, inventory.getItemInMainHand());
+        }
         var entry = commandNamed(name);
         String[] args = name.equals("dupe") ? new String[]{"3"} : new String[]{"dupe", "3"};
         executor.onCommand(player, entry, name, args);
         args[args.length - 1] = "2";
         executor.onCommand(player, entry, name, args);
-        assertNull(player.getInventory().getItem(1));
+        assertNull(inventory.getItem(9));
         assertEquals(0L, nextUse.get());
 
         executor.onCommand(player, entry, name, args);
-        assertEquals(1, player.getInventory().getItem(1).getAmount());
-        assertEquals(1, player.getInventory().getItem(2).getAmount());
+        assertEquals(1, inventory.getItem(9).getAmount());
+        assertEquals(1, inventory.getItem(10).getAmount());
         executor.onCommand(player, entry, name, args);
         assertEquals(List.of("too many", "unreadable", "copied 2", "cooldown"), plainLines(replies));
         assertTrue(scans.isEmpty());
@@ -502,7 +508,7 @@ class DupeReloadTest {
         var executor = new DupeCommand(NEXT_USE, () -> config, audit::add);
         var player = (Player) sender(Player.class, Set.of("baymcdupe.dupe", "baymcdupe.bypass.blacklist"));
         var inventory = player.getInventory();
-        for (int slot = 1; slot < 9; slot++) {
+        for (int slot = 1; slot < STORAGE_SLOTS; slot++) {
             inventory.setItem(slot, inventory.getItemInMainHand());
         }
         var entry = commandNamed(name);
@@ -511,10 +517,10 @@ class DupeReloadTest {
         assertLastReply("full");
         assertTrue(audit.isEmpty());
 
-        inventory.setItem(8, null);
+        inventory.setItem(35, null);
         executor.onCommand(player, entry, name, args);
         assertLastReply("copied 1, discarded 1");
-        assertEquals(1, inventory.getItem(8).getAmount());
+        assertEquals(1, inventory.getItem(35).getAmount());
         assertEquals(List.of("[黑名单审计] player=Alex uuid=" + player.getUniqueId()
                 + " copies=2 stack_size=1 result=放行 added=1 path=" + path), audit);
     }
@@ -581,23 +587,23 @@ class DupeReloadTest {
     }
 
     @Test
-    void fullHotbarCanRetryImmediatelyAfterFreeingOneSlot() {
+    void fullInventoryCanRetryImmediatelyAfterFreeingOneBackpackSlot() {
         var nextUse = new AtomicLong(1L);
         var player = (Player) sender(Player.class, Map.of("baymcdupe.dupe", true), nextUse);
         var inventory = player.getInventory();
-        for (int slot = 1; slot < 9; slot++) {
+        for (int slot = 1; slot < STORAGE_SLOTS; slot++) {
             inventory.setItem(slot, inventory.getItemInMainHand());
         }
         var command = cooldownCommand(30);
         command.onCommand(player, DUPE, "dupe", new String[]{"3"});
-        assertLastReply("hotbar full");
+        assertLastReply("inventory full");
         assertEquals(1L, nextUse.get());
 
-        inventory.setItem(8, null);
+        inventory.setItem(35, null);
         long beforeRetry = System.currentTimeMillis();
         command.onCommand(player, ROOT, "baymcdupe", new String[]{"dupe", "3"});
         assertLastReply("added 1, discarded 2");
-        assertEquals(1, inventory.getItem(8).getAmount());
+        assertEquals(1, inventory.getItem(35).getAmount());
         assertTrue(nextUse.get() >= beforeRetry + 30_000L && nextUse.get() <= System.currentTimeMillis() + 30_000L);
     }
 
@@ -713,7 +719,7 @@ class DupeReloadTest {
     private static DupeCommand cooldownCommand(int ordinary) {
         var settings = new DupeSettings(8, ordinary, Set.of(), false, null, null);
         var yaml = new YamlConfiguration();
-        yaml.set("hotbar-full", "hotbar full");
+        yaml.set("hotbar-full", "inventory full");
         yaml.set("success", "copied");
         yaml.set("success-with-overflow", "added <added>, discarded <discarded>");
         yaml.set("cooldown", "<remaining>");
@@ -780,16 +786,30 @@ class DupeReloadTest {
             @Override public ItemStack clone() { return this; }
             @Override public ItemStack asQuantity(int amount) { assertEquals(1, amount); return this; }
         };
-        ItemStack[] slots = new ItemStack[9];
-        slots[0] = held;
+        var slots = Arrays.asList(new ItemStack[STORAGE_SLOTS]);
+        slots.set(0, held);
         return (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
                 new Class<?>[]{PlayerInventory.class}, (proxy, method, args) -> switch (method.getName()) {
-                    case "getItemInMainHand" -> slots[0];
-                    case "getItem" -> slots[(int) args[0]];
-                    case "setItem" -> slots[(int) args[0]] = (ItemStack) args[1];
+                    case "getItemInMainHand" -> slots.getFirst();
+                    case "getItem" -> slots.get((int) args[0]);
+                    case "setItem" -> slots.set((int) args[0], (ItemStack) args[1]);
+                    case "addItem" -> addUnstackableItems(slots, (ItemStack[]) args[0]);
                     case "getMaxStackSize" -> 64;
                     default -> throw new AssertionError(method);
                 });
+    }
+
+    private static HashMap<Integer, ItemStack> addUnstackableItems(List<ItemStack> slots, ItemStack[] items) {
+        var leftovers = new HashMap<Integer, ItemStack>();
+        for (int i = 0; i < items.length; i++) {
+            int slot = slots.indexOf(null);
+            if (slot < 0) {
+                leftovers.put(i, items[i]);
+            } else {
+                slots.set(slot, items[i]);
+            }
+        }
+        return leftovers;
     }
 
     private static List<String> plainLines(List<Component> messages) {
