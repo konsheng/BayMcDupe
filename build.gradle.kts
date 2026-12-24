@@ -26,7 +26,7 @@ dependencies {
     compileOnly(serverApi)
     implementation("org.bstats:bstats-bukkit:3.2.1")
     testImplementation(serverApi)
-    testImplementation(platform("org.junit:junit-bom:6.0.0"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

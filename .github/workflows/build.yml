@@ -17,10 +17,10 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: 检出源码
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: 配置 Java 25
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
@@ -55,7 +55,7 @@ jobs:
       contents: write
     steps:
       - name: 检出构建提交和版本标签
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
